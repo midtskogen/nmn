@@ -7,10 +7,10 @@
  */
 
 if (!defined('TASK_QUEUE_FILE')) {
-    define('TASK_QUEUE_FILE', __DIR__ . '/task_queue.jsonl');
+    define('TASK_QUEUE_FILE', (defined('API_STATE_DIR') ? API_STATE_DIR : __DIR__) . '/task_queue.jsonl');
 }
 if (!defined('QUEUE_WORKER_PID_FILE')) {
-    define('QUEUE_WORKER_PID_FILE', __DIR__ . '/queue_worker.pid');
+    define('QUEUE_WORKER_PID_FILE', (defined('API_STATE_DIR') ? API_STATE_DIR : __DIR__) . '/queue_worker.pid');
 }
 
 function _queue_dir() {

@@ -14,7 +14,7 @@ DirectoryIndex index.php
     RewriteRule ^(api_common|rate_limit|query_logger|task_queue|queue_worker|stats)\.php$ - [F,L]
 </IfModule>
 
-<FilesMatch "^(rate_limit|query_log|abuse_log|task_queue|queue_worker)\.(json|jsonl|pid|log)(\.old|\.tmp\..*)?$">
+<FilesMatch "^(rate_limit|query_log|abuse_log|task_queue|queue_worker)\.(json|jsonl|pid|log)(\.old|\.[0-9]+|\.tmp\..*)?$">
     Require all denied
 </FilesMatch>
 

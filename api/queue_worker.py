@@ -24,8 +24,10 @@ PROJECT_DIR = API_DIR.parent.parent
 SECRETS_DIR = Path(os.environ['NMN_SECRETS_DIR']) if os.environ.get('NMN_SECRETS_DIR') else PROJECT_DIR / 'etc'
 DATA_DIR = Path(os.environ.get('NMN_DATA_DIR', PROJECT_DIR / 'data')).resolve()
 LOCK_DIR = Path(os.environ.get('NMN_LOCK_DIR', DATA_DIR / 'locks')).resolve()
-QUEUE_FILE = API_DIR / 'task_queue.jsonl'
-PID_FILE = API_DIR / 'queue_worker.pid'
+STATE_DIR = Path(os.environ.get('NMN_API_STATE_DIR', DATA_DIR / 'api_state')).resolve()
+STATE_DIR.mkdir(parents=True, exist_ok=True)
+QUEUE_FILE = STATE_DIR / 'task_queue.jsonl'
+PID_FILE = STATE_DIR / 'queue_worker.pid'
 CONFIG_FILE = SECRETS_DIR / 'api_config.json'
 os.environ.setdefault('NMN_CONFIG_FILE', str(SECRETS_DIR / 'config.json'))
 os.environ.setdefault('NMN_CREDENTIALS_FILE', str(SECRETS_DIR / 'credentials.json'))
@@ -39,7 +41,7 @@ logging.basicConfig(
     level=logging.INFO,
     format='%(asctime)s - %(levelname)s - %(name)s - %(message)s',
     handlers=[RotatingFileHandler(
-        Path(__file__).parent / 'queue_worker.log',
+        STATE_DIR / 'queue_worker.log',
         maxBytes=10 * 1024 * 1024, backupCount=3)]
 )
 logger = logging.getLogger('queue_worker')

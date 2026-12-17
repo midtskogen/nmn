@@ -157,9 +157,14 @@ $quota_data  = read_json($quota_file);
 $access_data = read_ndjson($access_file, fn($r) => ($r['date'] ?? '') >= $cutoff_date);
 
 // --- API usage logs ---
+$api_state_dir     = getenv('NMN_API_STATE_DIR') ?: ($BASE_DIR . '/api_state');
 $api_dir           = dirname($BASE_DIR) . '/api';
-$api_query_file    = $api_dir . '/query_log.json';
-$api_abuse_file    = $api_dir . '/abuse_log.json';
+$api_query_file    = file_exists($api_state_dir . '/query_log.json')
+    ? ($api_state_dir . '/query_log.json')
+    : ($api_dir . '/query_log.json');
+$api_abuse_file    = file_exists($api_state_dir . '/abuse_log.json')
+    ? ($api_state_dir . '/abuse_log.json')
+    : ($api_dir . '/abuse_log.json');
 $api_query_data    = read_ndjson($api_query_file, fn($r) => ($r['date'] ?? '') >= $cutoff_date);
 $api_abuse_data    = read_ndjson($api_abuse_file, fn($r) => ($r['date'] ?? '') >= $cutoff_date);
 

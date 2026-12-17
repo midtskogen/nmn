@@ -177,7 +177,12 @@ function api_record_task_owner(string $task_id, ?string $key_id) {
 function api_require_task_ownership(string $task_id) {
     global $api_key;
     $f = _task_owner_file($task_id);
-    if (!file_exists($f)) return; // not created through the API
+    if (!file_exists($f)) {
+        // Tasks without an API owner sidecar (e.g. web-UI tasks) may only be
+        // controlled by an admin key, never by an arbitrary non-admin key.
+        validate_api_key('admin');
+        return;
+    }
     $rec = json_decode((string) file_get_contents($f), true) ?: [];
     $owner = $rec['owner'] ?? null;
     if ($owner !== null && hash_equals($owner, hash('sha256', (string)$api_key))) return;
@@ -496,18 +501,44 @@ switch ($resource) {
             if (!in_array($resolution, ['lowres', 'hires'], true)) $resolution = 'lowres';
             $hevc = isset($_POST['hevc_supported']) ? $_POST['hevc_supported'] : ($_GET['hevc_supported'] ?? 'false');
 
-            // Bound concurrent streams: each spawns an ssh tunnel plus an
-            // ffmpeg relay on this server and a camera on the station.
+            // Bound concurrent streams under a semaphore lock so concurrent
+            // requests cannot race past the limit, and only count genuinely
+            // active streams (ignoring stopped/failed/stale status files).
+            $sem_file = LOCK_DIR . '/stream_semaphore.lock';
+            $sem = fopen($sem_file, 'c');
+            if (!$sem || !flock($sem, LOCK_EX)) {
+                if ($sem) fclose($sem);
+                api_error('server_busy', 'Could not acquire stream lock.', 503);
+            }
+            $now = time();
+            $terminal_statuses = ['error', 'camera_failed', 'stopped', 'complete'];
             $active_streams = 0;
             foreach (glob(LOCK_DIR . '/stream_*.json') ?: [] as $sf) {
-                if (time() - filemtime($sf) < 15 * 60) $active_streams++;
+                $age = $now - (int)@filemtime($sf);
+                if ($age >= 15 * 60) continue;
+                $sdata = json_decode((string)@file_get_contents($sf), true);
+                if (!is_array($sdata)) continue;
+                $st = $sdata['status'] ?? '';
+                if (in_array($st, $terminal_statuses, true)) continue;
+                $ffmpeg_pid = (int)($sdata['pids']['ffmpeg_pid'] ?? 0);
+                if ($ffmpeg_pid > 0 && function_exists('posix_kill')) {
+                    if (!@posix_kill($ffmpeg_pid, 0)) continue;
+                } elseif ($age >= 90) {
+                    // Startup never produced a PID within 90s; don't let a
+                    // wedged startup hold a slot for 15 minutes.
+                    continue;
+                }
+                $active_streams++;
             }
             if ($active_streams >= 8) {
+                flock($sem, LOCK_UN); fclose($sem);
                 api_error('server_busy', 'Too many concurrent streams. Please try again later.', 503);
             }
 
             $task_id = new_task_id('stream');
             api_record_task_owner($task_id, $key_id);
+            write_status_file($task_id, ['status' => 'pending', 'message' => 'status_starting']);
+            flock($sem, LOCK_UN); fclose($sem);
             $cmd = python_exec() . ' ' . escapeshellarg(DATA_DIR . '/controller.py') . ' _internal_start_stream '
                  . escapeshellarg($task_id) . ' '
                  . escapeshellarg($station_id) . ' '
@@ -604,11 +635,7 @@ switch ($resource) {
             api_error('invalid_image', 'Invalid image name.', 400);
         }
         // Bound the number of queued enhance jobs to avoid queue flooding.
-        $pending = 0;
-        foreach (glob(LOCK_DIR . '/queue_*.json') ?: [] as $qf) {
-            if (time() - filemtime($qf) < 3600) $pending++;
-        }
-        if ($pending >= 100) {
+        if (count(list_pending_jobs()) >= MAX_PENDING_JOBS) {
             api_error('server_busy', 'Too many pending tasks. Please try again later.', 503);
         }
         $task_id = new_task_id('api_task');

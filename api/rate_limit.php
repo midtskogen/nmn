@@ -7,7 +7,7 @@
  */
 
 if (!defined('RATE_LIMIT_FILE')) {
-    define('RATE_LIMIT_FILE', __DIR__ . '/rate_limit.json');
+    define('RATE_LIMIT_FILE', (defined('API_STATE_DIR') ? API_STATE_DIR : __DIR__) . '/rate_limit.json');
 }
 
 function default_rate_limits(): array {

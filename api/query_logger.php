@@ -8,10 +8,10 @@
  */
 
 if (!defined('QUERY_LOG_FILE')) {
-    define('QUERY_LOG_FILE', __DIR__ . '/query_log.json');
+    define('QUERY_LOG_FILE', (defined('API_STATE_DIR') ? API_STATE_DIR : __DIR__) . '/query_log.json');
 }
 if (!defined('ABUSE_LOG_FILE')) {
-    define('ABUSE_LOG_FILE', __DIR__ . '/abuse_log.json');
+    define('ABUSE_LOG_FILE', (defined('API_STATE_DIR') ? API_STATE_DIR : __DIR__) . '/abuse_log.json');
 }
 
 function _log_config(): array {

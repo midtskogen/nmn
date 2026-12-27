@@ -91,6 +91,31 @@ except ImportError:
     logging.warning("Module 'darkflight.py' not found. Dark flight will be skipped.")
     DARKFLIGHT_AVAILABLE = False
 
+try:
+    import export_event
+    EXPORT_EVENT_AVAILABLE = True
+except ImportError:
+    logging.warning("Module 'export_event.py' not found. Event JSON export will be skipped.")
+    EXPORT_EVENT_AVAILABLE = False
+
+
+def _export_event_json(event_dir: Path):
+    """Write the self-contained event JSON file for event_dir (best-effort)."""
+    if not EXPORT_EVENT_AVAILABLE:
+        return
+    try:
+        doc = export_event.export_event(event_dir)
+        out_path = event_dir / export_event._default_output_filename(doc['event'])
+        tmp_path = out_path.with_suffix('.json.tmp')
+        tmp_path.write_text(
+            json.dumps(doc, indent=2, allow_nan=False) + '\n',
+            encoding='utf-8',
+        )
+        os.replace(tmp_path, out_path)
+        logging.info(f"Exported event JSON: {out_path}")
+    except Exception as e:
+        logging.warning(f"Failed to export event JSON for {event_dir}: {e}")
+
 
 def _collect_infra_sites(event_dir: Path):
     sites = []
@@ -1589,7 +1614,9 @@ def _run_darkflight_only(event_dir, darkflight_options):
         if not any(event_dir.glob('obs_*.res')) or not (event_dir / '_fbspd_plot_data.pkl').is_file():
             raise FileNotFoundError('Dark-flight-only mode requires obs_*.res and '
                                     '_fbspd_plot_data.pkl; reprocess the event first')
-        return _run_darkflight(event_dir, darkflight_options)
+        res = _run_darkflight(event_dir, darkflight_options)
+        _export_event_json(event_dir)
+        return res
 
 
 def process_event(event_dir: Path, date: datetime.datetime, fast: bool = False, all_stations: bool = False, use_orig_cen: bool = False, infrasound_only: bool = False, verbose: bool = False, force_plots: bool = False, min_speed: float = None, nosplit: bool = False, darkflight_options=None, refraction: bool = True):
@@ -1802,6 +1829,7 @@ def process_event(event_dir: Path, date: datetime.datetime, fast: bool = False, 
         except Exception as e:
             logging.warning(f"Failed to regenerate maps in --infrasound mode: {e}", exc_info=True)
         finally:
+            _export_event_json(event_dir)
             try:
                 os.chdir(original_cwd)
             except Exception:
@@ -2624,6 +2652,7 @@ def process_event(event_dir: Path, date: datetime.datetime, fast: bool = False, 
         except Exception as e:
             logging.warning(f"Infrasound fit step failed. Continuing: {e}", exc_info=True)
 
+    _export_event_json(event_dir)
 
     if is_multistation and analysis_results:
         event_time_utc = date.replace(tzinfo=pytz.utc)

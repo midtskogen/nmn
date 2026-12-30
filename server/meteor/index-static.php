@@ -323,13 +323,20 @@ HTML;
 }
 
 /**
- * Generates the HTML fragment (event list) for a single month.
+ * Builds compact event records and per-filter counts for a single month in one pass.
  * @param array $dates List of event paths for that month.
  * @param array $t The translation array.
- * @return string The inner HTML for the month-content div.
+ * @return array ['events' => [...], 'counts' => [...]]
  */
-function generateMonthContent($dates, $t) {
-    $content = '';
+function generateMonthData($dates, $t) {
+    $events = [];
+    $counts = [
+        'all' => 0, 'multi-station' => 0, 'candidates' => 0,
+        'perseider' => 0, 'sorlige-taurider' => 0, 'nordlige-taurider' => 0,
+        'leonider' => 0, 'geminider' => 0,
+    ];
+    $lang_prefix = ($t['lang_short'] === 'nb') ? '' : $t['lang_short'] . '_';
+
     foreach ($dates as $date) {
         $dateDir = basename(dirname($date));
         $timeCode = basename($date);
@@ -341,12 +348,14 @@ function generateMonthContent($dates, $t) {
         } else {
             $formattedTimeForDisplay = $dayOfMonth . '. ' . $formattedTime;
         }
-        $lang_prefix = ($t['lang_short'] === 'nb') ? '' : $t['lang_short'] . '_';
+
         $isMultiStation = file_exists("{$date}/{$lang_prefix}map.jpg") || file_exists("{$date}/map.jpg");
-        $eventType = $isMultiStation ? 'multi-station-normal' : 'single-station';
-        $linkClass = $isMultiStation ? 'normal-altitude' : 'unknown-altitude';
+        $eventCode = $isMultiStation ? 'm' : 's';
         $showerType = 'none';
+        $counts['all']++;
+
         if ($isMultiStation) {
+            $counts['multi-station']++;
             $tablesFile = "{$date}/{$lang_prefix}tables.html";
             if (!file_exists($tablesFile)) $tablesFile = "{$date}/tables.html";
             if (file_exists($tablesFile)) {
@@ -359,7 +368,8 @@ function generateMonthContent($dates, $t) {
                     $startAltitude > 40 && $startAltitude < 120 &&
                     $endAltitude > 10 && $endAltitude < 40 &&
                     $entrySpeed >= 10 && $entrySpeed <= 30) {
-                    $linkClass = 'low-altitude'; $eventType = 'meteorite-candidate';
+                    $eventCode = 'c';
+                    $counts['candidates']++;
                 }
                 if (stripos($tablesContent, 'Perseid') !== false) $showerType = 'perseider';
                 elseif (stripos($tablesContent, 'taurid') !== false) {
@@ -368,16 +378,18 @@ function generateMonthContent($dates, $t) {
                 }
                 elseif (stripos($tablesContent, 'Leonid') !== false) $showerType = 'leonider';
                 elseif (stripos($tablesContent, 'Geminid') !== false) $showerType = 'geminider';
+                if ($showerType !== 'none') $counts[$showerType]++;
             }
         }
+
         $locationInfo = '';
         if ($isMultiStation) {
             $locationFile = "{$date}/location.txt";
-            if (file_exists($locationFile)) $locationInfo = htmlspecialchars(trim(file_get_contents($locationFile)));
+            if (file_exists($locationFile)) $locationInfo = trim(file_get_contents($locationFile));
         } else {
             $stationName = ''; $camNumbers = [];
-            $detectionPaths = glob("{$date}/*/*/fireball_orig.jpg");
-            if (empty($detectionPaths)) $detectionPaths = glob("{$date}/*/*/fireball.jpg");
+            $detectionPaths = glob("{$date}/*/*/fireball_orig.jpg") ?: [];
+            if (empty($detectionPaths)) $detectionPaths = glob("{$date}/*/*/fireball.jpg") ?: [];
             foreach ($detectionPaths as $imgPath) {
                 $parts = explode('/', substr($imgPath, strlen($date) + 1));
                 if (count($parts) >= 2) {
@@ -388,91 +400,50 @@ function generateMonthContent($dates, $t) {
             }
             if (!empty($stationName)) {
                 sort($camNumbers, SORT_NUMERIC);
-                $locationInfo = '(' . htmlspecialchars($stationName) . ' ' . implode(', ', $camNumbers) . ')';
+                $locationInfo = '(' . $stationName . ' ' . implode(', ', $camNumbers) . ')';
             }
         }
-        $processedImages = glob("{$date}/*/*/fireball.jpg");
-        $unprocessedImages = glob("{$date}/*/*/fireball_orig.jpg");
-        $mediaHTML = '';
-        if (!empty($processedImages)) {
-            $mediaHTML .= "<div class='media-container processed-images' style='display: none;'>";
-            foreach ($processedImages as $imgPath) $mediaHTML .= generateMediaItem($imgPath, '.webm', 'Processed fireball image');
-            $mediaHTML .= "</div>";
-        }
-        if (!empty($unprocessedImages)) {
-            $mediaHTML .= "<div class='media-container unprocessed-images' style='display: none;'>";
-            foreach ($unprocessedImages as $imgPath) $mediaHTML .= generateMediaItem($imgPath, '_orig.webm', 'Unprocessed fireball image');
-            $mediaHTML .= "</div>";
-        }
-        $jsonHref = '';
+
         $cleanDate = ltrim($date, './');
+        $prefixLen = strlen($date) + 1;
+
+        $procList = [];
+        foreach (glob("{$date}/*/*/fireball.jpg") ?: [] as $imgPath) {
+            $camRel = dirname(substr($imgPath, $prefixLen));
+            $hasVid = file_exists(substr($imgPath, 0, -4) . '.webm') ? 1 : 0;
+            $procList[] = $hasVid ? [$camRel, 1] : [$camRel];
+        }
+        $unprocList = [];
+        foreach (glob("{$date}/*/*/fireball_orig.jpg") ?: [] as $imgPath) {
+            $camRel = dirname(substr($imgPath, $prefixLen));
+            $hasVid = file_exists(substr($imgPath, 0, -9) . '_orig.webm') ? 1 : 0;
+            $unprocList[] = $hasVid ? [$camRel, 1] : [$camRel];
+        }
+
+        $jsonFile = '';
         $jsonCandidate = 'nmn_' . str_replace('/', '_', $cleanDate) . '.json';
         if (file_exists("{$date}/{$jsonCandidate}")) {
-            $jsonHref = "/meteor/" . htmlspecialchars($cleanDate, ENT_QUOTES) . "/" . htmlspecialchars($jsonCandidate, ENT_QUOTES);
+            $jsonFile = $jsonCandidate;
         } else {
             $jsonHits = glob("{$date}/nmn_*.json") ?: [];
-            if (!empty($jsonHits)) {
-                $jsonHref = "/meteor/" . htmlspecialchars($cleanDate, ENT_QUOTES) . "/" . htmlspecialchars(basename($jsonHits[0]), ENT_QUOTES);
-            }
+            if (!empty($jsonHits)) $jsonFile = basename($jsonHits[0]);
         }
-        $content .= "<div class='event-container' data-event-type='{$eventType}' data-shower='{$showerType}'>";
-        $content .= "<div class='event-header'>";
-        $content .= "<a href='/meteor/" . htmlspecialchars($date, ENT_QUOTES) . "/' class='observation-link {$linkClass}'>";
-        $content .= "<span>{$formattedTimeForDisplay}</span>";
-        if ($locationInfo) $content .= "<small class='location-details'>{$locationInfo}</small>";
-        $content .= "</a>";
-        if ($jsonHref !== '') {
-            $content .= "<a href='{$jsonHref}' class='json-link' title='JSON' aria-label='JSON'></a>";
-        }
-        $content .= "</div>";
-        $content .= $mediaHTML;
-        if (trim($mediaHTML) !== '') $content .= "<hr class='image-separator'>";
-        $content .= "</div>\n";
-    }
-    return $content;
-}
 
-/**
- * Counts events per filter type for a set of event paths.
- * @param array $dates List of event paths.
- * @param array $t The translation array.
- * @return array Associative array of filter => count.
- */
-function countEventsForFilters($dates, $t) {
-    $counts = ['all' => 0, 'multi-station' => 0, 'candidates' => 0,
-               'perseider' => 0, 'sorlige-taurider' => 0, 'nordlige-taurider' => 0,
-               'leonider' => 0, 'geminider' => 0];
-    $lang_prefix = ($t['lang_short'] === 'nb') ? '' : $t['lang_short'] . '_';
-    foreach ($dates as $date) {
-        $isMultiStation = file_exists("{$date}/{$lang_prefix}map.jpg") || file_exists("{$date}/map.jpg");
-        $counts['all']++;
-        if (!$isMultiStation) continue;
-        $counts['multi-station']++;
-        $eventType = 'multi-station-normal';
-        $showerType = 'none';
-        $tablesFile = "{$date}/{$lang_prefix}tables.html";
-        if (!file_exists($tablesFile)) $tablesFile = "{$date}/tables.html";
-        if (file_exists($tablesFile)) {
-            $tc = file_get_contents($tablesFile);
-            $sa = $ea = $sp = null;
-            if (preg_match('/(Start height|Starthøgde|Anfangshöhe|Počáteční výška|Alkukorkeus|Sākuma augstums):<\/td><td>\s*([0-9,]+)\s*km/i', $tc, $m)) $sa = (float)str_replace(',','.', $m[2]);
-            if (preg_match('/(End height|Slutthøgde|Endhöhe|Konečná výška|Loppukorkeus|Beigu augstums):<\/td><td>\s*([0-9,]+)\s*km/i', $tc, $m)) $ea = (float)str_replace(',','.', $m[2]);
-            if (preg_match('/(Entry speed|Inngangshastighet|Eintrittsgeschwindigkeit|Vstupní rychlost|Tulonopeus|Ieejas ātrums):<\/td><td>\s*([0-9,]+)\s*km\/s/i', $tc, $m)) $sp = (float)str_replace(',','.', $m[2]);
-            if ($sa !== null && $ea !== null && $sp !== null && $sa > 40 && $sa < 120 && $ea > 10 && $ea < 40 && $sp >= 10 && $sp <= 30) {
-                $eventType = 'meteorite-candidate';
-                $counts['candidates']++;
-            }
-            if (stripos($tc, 'Perseid') !== false) $showerType = 'perseider';
-            elseif (stripos($tc, 'taurid') !== false) {
-                if (stripos($tc, 'Sørlige') !== false || stripos($tc, 'Southern') !== false || stripos($tc, 'Südliche') !== false || stripos($tc, 'Jižní') !== false || stripos($tc, 'Eteläiset') !== false) $showerType = 'sorlige-taurider';
-                elseif (stripos($tc, 'Nordlige') !== false || stripos($tc, 'Northern') !== false || stripos($tc, 'Nördliche') !== false || stripos($tc, 'Severní') !== false || stripos($tc, 'Pohjoiset') !== false) $showerType = 'nordlige-taurider';
-            }
-            elseif (stripos($tc, 'Leonid') !== false) $showerType = 'leonider';
-            elseif (stripos($tc, 'Geminid') !== false) $showerType = 'geminider';
-            if ($showerType !== 'none') $counts[$showerType]++;
-        }
+        $item = [
+            'd' => $cleanDate,
+            't' => $formattedTimeForDisplay,
+            'e' => $eventCode,
+        ];
+        if ($locationInfo !== '') $item['l'] = $locationInfo;
+        if ($showerType !== 'none') $item['s'] = $showerType;
+        if ($jsonFile !== '') $item['j'] = $jsonFile;
+        if (!empty($procList)) $item['p'] = $procList;
+        if (!empty($unprocList)) $item['u'] = $unprocList;
+
+        $events[] = $item;
     }
-    return $counts;
+
+    return ['events' => $events, 'counts' => $counts];
 }
 
 /**
@@ -493,30 +464,24 @@ function generateEventTable($tableData, $t, $isArchivePage = false) {
         $isInitiallyVisible = ($isArchivePage || $monthCounter <= 2);
         $initialArrow = $isInitiallyVisible ? '&#9650;' : '&#9660;';
 
-        // Write the month fragment file
+        // Write compact JSON data file for this month
         $lang_short = $t['lang_short'];
-        $fragmentFile = BASE_PATH . "/month-{$year}-{$monthNum}-{$lang_short}.html";
-        $monthContent = generateMonthContent($dates, $t);
-        atomic_write($fragmentFile, $monthContent);
-        $fragmentUrl = "/meteor/month-{$year}-{$monthNum}-{$lang_short}.html";
+        $monthData = generateMonthData($dates, $t);
+        $jsonFile = BASE_PATH . "/month-{$year}-{$monthNum}-{$lang_short}.json";
+        atomic_write($jsonFile, json_encode($monthData['events'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+        $jsonUrl = "/meteor/month-{$year}-{$monthNum}-{$lang_short}.json";
 
-        // Pre-compute per-filter counts for the minimized-count fallback
-        $counts = countEventsForFilters($dates, $t);
+        // Pre-compute per-filter counts for the minimized-count indicator
         $countAttrs = '';
-        foreach ($counts as $filter => $cnt) {
+        foreach ($monthData['counts'] as $filter => $cnt) {
             $countAttrs .= " data-count-{$filter}='{$cnt}'";
         }
 
+        $displayStyle = $isInitiallyVisible ? 'block' : 'none';
         $html .= "\t\t\t<td class='month-cell'>\n";
         $html .= "\t\t\t\t<strong class='month-header' data-toggle-month='month-{$year}-{$monthNum}'>" . ($monthNames[$monthNum] ?? '') . "&nbsp;<span class='toggle-icon'>{$initialArrow}</span></strong>\n";
-        // For initially visible months, embed content inline; others get a lazy placeholder
-        if ($isInitiallyVisible) {
-            $html .= "\t\t\t\t<div id='month-{$year}-{$monthNum}' class='month-content' style='display: block;'{$countAttrs}>{$monthContent}";
-        } else {
-            $html .= "\t\t\t\t<div id='month-{$year}-{$monthNum}' class='month-content' style='display: none;' data-month-src='{$fragmentUrl}'{$countAttrs}>";
-        }
-
-        $html .= "</div><span class='minimized-count' style='display: " . ($isInitiallyVisible ? 'none' : 'block') . ";'></span></td>\n";
+        $html .= "\t\t\t\t<div id='month-{$year}-{$monthNum}' class='month-content' style='display: {$displayStyle};' data-month-json='{$jsonUrl}'{$countAttrs}></div>";
+        $html .= "<span class='minimized-count' style='display: " . ($isInitiallyVisible ? 'none' : 'block') . ";'></span></td>\n";
     }
     $html .= "\t\t</tr>\n\t</table>\n";
     return $html;
@@ -530,14 +495,20 @@ function generateEventTable($tableData, $t, $isArchivePage = false) {
 function generatePageFooter($t) {
     $hidden_singular = $t['hidden_singular'];
     $hidden_plural = $t['hidden_plural'];
+    $show_all_label = ($t['lang_short'] === 'nb') ? 'Vis alle' : 'Show all';
     return <<<HTML
     <script>
     (function() { // Wrap everything in an IIFE to avoid global scope pollution
         if (window.filterScriptLoaded) return;
         window.filterScriptLoaded = true;
 
-        // --- Lazy image loading via IntersectionObserver ---
+        const BATCH_SIZE = 80;
+        const PLACEHOLDER_SRC = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+        const SHOW_ALL_LABEL = '{$show_all_label}';
+        const monthCache = new Map();     // url -> Promise<Array> | Array
+        const monthState = new WeakMap(); // contentEl -> { filtered, rendered, sentinel, showAllBtn }
 
+        // --- Lazy image loading via IntersectionObserver ---
         const imgObserver = new IntersectionObserver((entries) => {
             entries.forEach(entry => {
                 if (entry.isIntersecting) {
@@ -552,99 +523,234 @@ function generatePageFooter($t) {
             });
         }, { rootMargin: '200px' });
 
-        function observeImagesInContainer(container) {
-            if (!container) return;
-            container.querySelectorAll('img[data-src]').forEach(img => imgObserver.observe(img));
+        // --- Infinite scroll sentinel observer per month column ---
+        const sentinelObserver = new IntersectionObserver((entries) => {
+            entries.forEach(entry => {
+                if (entry.isIntersecting) {
+                    const content = entry.target.parentElement;
+                    if (content && content.style.display === 'block') {
+                        appendNextBatch(content);
+                    }
+                }
+            });
+        }, { rootMargin: '400px' });
+
+        function getSelectedFilter() {
+            const el = document.querySelector('input[name="eventFilter"]:checked');
+            return el ? el.value : 'multi-station';
+        }
+
+        function getSelectedDisplay() {
+            const el = document.querySelector('input[name="displayChoice"]:checked');
+            return el ? el.value : 'none';
+        }
+
+        function matchesFilter(ev, filter) {
+            const isMulti = (ev.e === 'm' || ev.e === 'c');
+            switch (filter) {
+                case 'all': return true;
+                case 'multi-station': return isMulti;
+                case 'candidates': return ev.e === 'c';
+                case 'perseider':
+                case 'sorlige-taurider':
+                case 'nordlige-taurider':
+                case 'leonider':
+                case 'geminider':
+                    return isMulti && ev.s === filter;
+                default:
+                    return false;
+            }
+        }
+
+        function buildEventNode(ev, displayChoice) {
+            const container = document.createElement('div');
+            container.className = 'event-container';
+
+            const header = document.createElement('div');
+            header.className = 'event-header';
+
+            const link = document.createElement('a');
+            link.href = '/meteor/' + ev.d + '/';
+            const linkClass = ev.e === 'c' ? 'low-altitude' : (ev.e === 'm' ? 'normal-altitude' : 'unknown-altitude');
+            link.className = 'observation-link ' + linkClass;
+
+            const timeSpan = document.createElement('span');
+            timeSpan.textContent = ev.t;
+            link.appendChild(timeSpan);
+
+            if (ev.l) {
+                const loc = document.createElement('small');
+                loc.className = 'location-details';
+                loc.textContent = ev.l;
+                link.appendChild(loc);
+            }
+            header.appendChild(link);
+
+            if (ev.j) {
+                const jsonLink = document.createElement('a');
+                jsonLink.href = '/meteor/' + ev.d + '/' + ev.j;
+                jsonLink.className = 'json-link';
+                jsonLink.title = 'JSON';
+                jsonLink.setAttribute('aria-label', 'JSON');
+                header.appendChild(jsonLink);
+            }
+            container.appendChild(header);
+
+            if (displayChoice !== 'none') {
+                const isProc = (displayChoice === 'processed');
+                const cams = isProc ? ev.p : ev.u;
+                if (cams && cams.length > 0) {
+                    const media = document.createElement('div');
+                    media.className = 'media-container ' + (isProc ? 'processed-images' : 'unprocessed-images');
+                    const imgName = isProc ? '/fireball.jpg' : '/fireball_orig.jpg';
+                    const vidName = isProc ? '/fireball.webm' : '/fireball_orig.webm';
+                    const altText = isProc ? 'Processed fireball image' : 'Unprocessed fireball image';
+
+                    for (let i = 0; i < cams.length; i++) {
+                        const camEntry = cams[i];
+                        const camPath = camEntry[0];
+                        const hasVid = camEntry.length > 1 && camEntry[1] === 1;
+                        const swap = document.createElement('div');
+                        swap.className = 'media-swap-container';
+                        const img = document.createElement('img');
+                        img.src = PLACEHOLDER_SRC;
+                        img.setAttribute('data-src', '/meteor/' + ev.d + '/' + camPath + imgName);
+                        img.width = 256;
+                        img.height = 72;
+                        img.loading = 'lazy';
+                        img.alt = altText;
+                        if (hasVid) {
+                            img.setAttribute('data-videosrc', '/meteor/' + ev.d + '/' + camPath + vidName);
+                        }
+                        swap.appendChild(img);
+                        media.appendChild(swap);
+                        imgObserver.observe(img);
+                    }
+                    container.appendChild(media);
+                    const hr = document.createElement('hr');
+                    hr.className = 'image-separator';
+                    container.appendChild(hr);
+                }
+            }
+            return container;
+        }
+
+        function appendNextBatch(content, count) {
+            const st = monthState.get(content);
+            if (!st || st.rendered >= st.filtered.length) return;
+            const displayChoice = getSelectedDisplay();
+            const end = Math.min(st.rendered + (count || BATCH_SIZE), st.filtered.length);
+            const frag = document.createDocumentFragment();
+            for (let i = st.rendered; i < end; i++) {
+                frag.appendChild(buildEventNode(st.filtered[i], displayChoice));
+            }
+            content.insertBefore(frag, st.showAllBtn);
+            st.rendered = end;
+            updateLoadControls(st);
+        }
+
+        function updateLoadControls(st) {
+            const remaining = st.filtered.length - st.rendered;
+            if (remaining > 0) {
+                st.showAllBtn.textContent = SHOW_ALL_LABEL + ' (+' + remaining + ')';
+                st.showAllBtn.style.display = 'inline-block';
+                st.sentinel.style.display = 'block';
+            } else {
+                st.showAllBtn.style.display = 'none';
+                st.sentinel.style.display = 'none';
+                sentinelObserver.unobserve(st.sentinel);
+            }
+        }
+
+        function renderMonth(content, events) {
+            const prev = monthState.get(content);
+            if (prev && prev.sentinel) sentinelObserver.unobserve(prev.sentinel);
+
+            const filter = getSelectedFilter();
+            const filtered = events.filter(ev => matchesFilter(ev, filter));
+            content.innerHTML = '';
+
+            const showAllBtn = document.createElement('button');
+            showAllBtn.type = 'button';
+            showAllBtn.className = 'show-all-btn';
+            showAllBtn.style.cssText = 'display:none;margin:6px auto;padding:3px 8px;font-size:0.8em;cursor:pointer;';
+            showAllBtn.addEventListener('click', () => {
+                const st = monthState.get(content);
+                if (st) appendNextBatch(content, st.filtered.length - st.rendered);
+            });
+
+            const sentinel = document.createElement('div');
+            sentinel.className = 'scroll-sentinel';
+            sentinel.style.height = '1px';
+
+            content.appendChild(showAllBtn);
+            content.appendChild(sentinel);
+
+            const st = { filtered, rendered: 0, sentinel, showAllBtn };
+            monthState.set(content, st);
+
+            appendNextBatch(content, BATCH_SIZE);
+            if (st.rendered < st.filtered.length) {
+                sentinelObserver.observe(sentinel);
+            }
+        }
+
+        function loadMonthData(url) {
+            if (!monthCache.has(url)) {
+                monthCache.set(url, fetch(url).then(r => {
+                    if (!r.ok) throw new Error('HTTP ' + r.status);
+                    return r.json();
+                }));
+            }
+            return Promise.resolve(monthCache.get(url));
+        }
+
+        function ensureMonthRendered(content) {
+            const url = content.getAttribute('data-month-json');
+            if (!url) return;
+            loadMonthData(url)
+                .then(events => {
+                    monthCache.set(url, events);
+                    if (content.style.display === 'block') {
+                        renderMonth(content, events);
+                    }
+                })
+                .catch(() => {});
         }
 
         function updateMinimizedCounts() {
-            const selectedFilterInput = document.querySelector('input[name="eventFilter"]:checked');
-            if (!selectedFilterInput) return; // Guard against running too early
-            const selectedFilter = selectedFilterInput.value;
-            
+            const selectedFilter = getSelectedFilter();
             document.querySelectorAll('.month-cell').forEach(cell => {
                 const content = cell.querySelector('.month-content');
                 const countSpan = cell.querySelector('.minimized-count');
                 if (!content || !countSpan) return;
 
-                let count = 0;
-                const eventsInMonth = content.querySelectorAll('.event-container');
-                if (eventsInMonth.length === 0 && content.hasAttribute('data-month-src')) {
-                    // Content not yet fetched — use the pre-computed count attribute
-                    const attr = content.getAttribute('data-count-' + selectedFilter);
-                    count = attr !== null ? parseInt(attr, 10) : 0;
-                } else {
-                    eventsInMonth.forEach(container => {
-                        const eventType = container.getAttribute('data-event-type');
-                        const showerType = container.getAttribute('data-shower');
-                        let isVisibleInFilter = false;
-                        const isMultiStation = (eventType === 'multi-station-normal' || eventType === 'meteorite-candidate');
-
-                        switch (selectedFilter) {
-                            case 'all': isVisibleInFilter = true; break;
-                            case 'multi-station': isVisibleInFilter = isMultiStation; break;
-                            case 'candidates': isVisibleInFilter = (eventType === 'meteorite-candidate'); break;
-                            case 'perseider': case 'sorlige-taurider': case 'nordlige-taurider': case 'leonider': case 'geminider':
-                                isVisibleInFilter = isMultiStation && (showerType === selectedFilter);
-                                break;
-                        }
-                        if (isVisibleInFilter) count++;
-                    });
-                }
+                const attr = content.getAttribute('data-count-' + selectedFilter);
+                const count = attr !== null ? parseInt(attr, 10) : 0;
                 countSpan.textContent = count > 0 ? (count === 1 ? '1 $hidden_singular' : count + ' $hidden_plural') : '';
             });
         }
 
-        function filterEvents() {
-            const selectedFilterInput = document.querySelector('input[name="eventFilter"]:checked');
-            if (!selectedFilterInput) return; // Guard against running too early
-            const selectedFilter = selectedFilterInput.value;
-            
-            document.querySelectorAll('.event-container').forEach(function(container) {
-                const eventType = container.getAttribute('data-event-type');
-                const showerType = container.getAttribute('data-shower');
-                let show = false;
-                const isMultiStation = (eventType === 'multi-station-normal' || eventType === 'meteorite-candidate');
-
-                switch (selectedFilter) {
-                    case 'all': show = true; break;
-                    case 'multi-station': show = isMultiStation; break;
-                    case 'candidates': show = (eventType === 'meteorite-candidate'); break;
-                    case 'perseider': case 'sorlige-taurider': case 'nordlige-taurider': case 'leonider': case 'geminider':
-                        show = isMultiStation && (showerType === selectedFilter);
-                        break;
+        function applyStateToVisibleMonths() {
+            const showImages = getSelectedDisplay() !== 'none';
+            document.body.classList.toggle('images-are-shown', showImages);
+            document.querySelectorAll('.month-content').forEach(content => {
+                if (content.style.display === 'block') {
+                    ensureMonthRendered(content);
                 }
-                container.style.display = show ? 'block' : 'none';
             });
             updateMinimizedCounts();
         }
 
-        function updateDisplayChoice() {
-            const selectedDisplayInput = document.querySelector('input[name="displayChoice"]:checked');
-            if (!selectedDisplayInput) return; // Guard against running too early
-            const selectedDisplay = selectedDisplayInput.value;
-
-            const showImages = selectedDisplay !== 'none';
-            document.querySelectorAll('.media-container').forEach(c => c.style.display = 'none');
-            if (showImages) {
-                document.body.classList.add('images-are-shown');
-                const targetClass = { 'processed': '.processed-images', 'unprocessed': '.unprocessed-images' }[selectedDisplay];
-                if(targetClass) document.querySelectorAll(targetClass).forEach(c => c.style.display = 'block');
-            } else {
-                document.body.classList.remove('images-are-shown');
-            }
-        }
-
         // --- Setup Listeners for Clicks, Changes, Hovers ---
-        // This *only* sets up future interactions.
         document.addEventListener('DOMContentLoaded', function() {
-            const filterRadios = document.querySelectorAll('input[name="eventFilter"]');
-            const displayRadios = document.querySelectorAll('input[name="displayChoice"]');
+            document.querySelectorAll('input[name="eventFilter"]').forEach(radio =>
+                radio.addEventListener('change', applyStateToVisibleMonths)
+            );
+            document.querySelectorAll('input[name="displayChoice"]').forEach(radio =>
+                radio.addEventListener('change', applyStateToVisibleMonths)
+            );
 
-            // Attach all interaction listeners
-            filterRadios.forEach(radio => radio.addEventListener('change', filterEvents));
-            displayRadios.forEach(radio => radio.addEventListener('change', updateDisplayChoice));
-            
             document.querySelectorAll('.month-header').forEach(header => {
                 header.addEventListener('click', function() {
                     const monthContent = this.nextElementSibling;
@@ -653,27 +759,8 @@ function generatePageFooter($t) {
                     if (monthContent && icon && countSpan) {
                         const isHidden = monthContent.style.display === 'none';
                         if (isHidden) {
-                            const src = monthContent.getAttribute('data-month-src');
-                            if (src && monthContent.children.length === 0) {
-                                fetch(src)
-                                    .then(r => r.text())
-                                    .then(html => {
-                                        monthContent.innerHTML = html;
-                                        monthContent.removeAttribute('data-month-src');
-                                        monthContent.style.display = 'block';
-                                        icon.innerHTML = '&#9650;';
-                                        countSpan.style.display = 'none';
-                                        filterEvents();
-                                        updateDisplayChoice();
-                                        observeImagesInContainer(monthContent);
-                                        updateMinimizedCounts();
-                                    })
-                                    .catch(() => { monthContent.style.display = 'block'; });
-                                return;
-                            }
                             monthContent.style.display = 'block';
-                            updateDisplayChoice();
-                            observeImagesInContainer(monthContent);
+                            ensureMonthRendered(monthContent);
                         } else {
                             monthContent.style.display = 'none';
                         }
@@ -683,7 +770,7 @@ function generatePageFooter($t) {
                     }
                 });
             });
-            
+
             document.body.addEventListener('mouseover', function(e) {
                 const container = e.target.closest('.media-swap-container');
                 if (container) {
@@ -720,31 +807,11 @@ function generatePageFooter($t) {
                     }
                 }
             });
-            
-            // *** CRITICAL: The initial setup calls have been MOVED. ***
         });
-        
-        // --- Page Load & BFCache Restore Logic ---
-        // 'pageshow' fires on *both* initial page load (event.persisted=false)
-        // and on bfcache restore (event.persisted=true).
-        window.addEventListener('pageshow', function(event) {
-            
-            // This is now the *only* place that runs the page setup logic.
-            // It will read the radio buttons (either default or restored)
-            // and apply the state, preventing any mismatch.
-            
-            // 1. Apply filters based on current (or restored) radio state
-            filterEvents();
-            
-            // 2. Apply display choice based on current (or restored) radio state
-            updateDisplayChoice();
-            
-            // 3. Register observer for all images in visible month containers
-            document.querySelectorAll('.month-content').forEach(content => {
-                if (content.style.display === 'block') {
-                    observeImagesInContainer(content);
-                }
-            });
+
+        // 'pageshow' fires on both initial load and bfcache restore
+        window.addEventListener('pageshow', function() {
+            applyStateToVisibleMonths();
         });
 
     })(); // End of IIFE

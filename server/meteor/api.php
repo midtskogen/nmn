@@ -345,7 +345,8 @@ foreach ($events as $ev) {
                 $trajSummary = [
                     'start_height_km' => $tr['start']['altitude_km'] ?? null,
                     'end_height_km' => $tr['end']['altitude_km'] ?? null,
-                    'initial_speed_km_s' => $kin['initial_speed_km_s'] ?? ($tr['mean_airspeed_km_s'] ?? null),
+                    'initial_speed_km_s' => $kin['initial_speed_km_s'] ?? null,
+                    'mean_airspeed_km_s' => $tr['mean_airspeed_km_s'] ?? null,
                     'radiant_ra_deg' => $rad['ra_deg'] ?? null,
                     'radiant_dec_deg' => $rad['dec_deg'] ?? null,
                     'shower' => $rad['shower'] ?? null,

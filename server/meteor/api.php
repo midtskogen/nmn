@@ -284,7 +284,8 @@ if ($format === 'zip') {
         }
         $fullPath = "{$ev['path']}/{$ev['json_file']}";
         if (is_file($fullPath)) {
-            $zip->addFile($fullPath, $ev['json_file']);
+            $zipName = "nmn_{$ev['date_str']}_{$ev['time_str']}.json";
+            $zip->addFile($fullPath, $zipName);
             $added++;
         }
     }

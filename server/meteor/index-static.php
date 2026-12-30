@@ -404,11 +404,26 @@ function generateMonthContent($dates, $t) {
             foreach ($unprocessedImages as $imgPath) $mediaHTML .= generateMediaItem($imgPath, '_orig.webm', 'Unprocessed fireball image');
             $mediaHTML .= "</div>";
         }
+        $jsonHref = '';
+        $jsonCandidate = 'nmn_' . str_replace('/', '_', $date) . '.json';
+        if (file_exists("{$date}/{$jsonCandidate}")) {
+            $jsonHref = "/meteor/" . htmlspecialchars($date, ENT_QUOTES) . "/" . htmlspecialchars($jsonCandidate, ENT_QUOTES);
+        } else {
+            $jsonHits = glob("{$date}/nmn_*.json") ?: [];
+            if (!empty($jsonHits)) {
+                $jsonHref = "/meteor/" . htmlspecialchars($date, ENT_QUOTES) . "/" . htmlspecialchars(basename($jsonHits[0]), ENT_QUOTES);
+            }
+        }
         $content .= "<div class='event-container' data-event-type='{$eventType}' data-shower='{$showerType}'>";
+        $content .= "<div class='event-header'>";
         $content .= "<a href='/meteor/" . htmlspecialchars($date, ENT_QUOTES) . "/' class='observation-link {$linkClass}'>";
         $content .= "<span>{$formattedTimeForDisplay}</span>";
         if ($locationInfo) $content .= "<small class='location-details'>{$locationInfo}</small>";
         $content .= "</a>";
+        if ($jsonHref !== '') {
+            $content .= "<a href='{$jsonHref}' class='json-link' title='JSON' aria-label='JSON'>{}</a>";
+        }
+        $content .= "</div>";
         $content .= $mediaHTML;
         if (trim($mediaHTML) !== '') $content .= "<hr class='image-separator'>";
         $content .= "</div>\n";
@@ -801,9 +816,12 @@ function generateArchivePageHeader($targetYear, $part, $t) {
         .toggle-icon { font-size: 0.8em; margin-left: 5px; }
         .minimized-count { font-size: 0.8em; font-weight: normal; color: #666; display: block; font-style: italic; }
         .event-container { margin-bottom: 5px; padding-bottom: 5px; text-align: center; }
+        .event-header { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
         .observation-link { display: block; }
         .observation-link span { display: block; }
         .location-details { font-size: 0.8em; }
+        .json-link { display: inline-flex; align-items: center; justify-content: center; font-family: monospace; font-size: 0.72em; font-weight: bold; line-height: 1; padding: 2px 4px; border: 1px solid currentColor; border-radius: 3px; color: inherit; text-decoration: none; opacity: 0.6; flex-shrink: 0; }
+        .json-link:hover { opacity: 1; }
         .media-container { margin-top: 5px; }
         .media-swap-container { display: inline-flex; flex-direction: column; align-items: center; gap: 5px; }
         .media-swap-container img, .media-swap-container video { margin: 2px; border: 1px solid #ccc; border-radius: 3px; width: 256px; height: 72px; object-fit: cover; object-position: center; background: #000; vertical-align: top; }

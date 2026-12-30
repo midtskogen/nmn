@@ -126,6 +126,13 @@ $df_bright     = s4_ap("{$fp}map_darkflight_bright.jpg","map_darkflight_bright.j
 $df_table      = s4_ap("{$fp}darkflight_table.html","darkflight_table.html");
 $df_3d         = s4_ap("{$fp}darkflight_map3d.html","darkflight_map3d.html");
 $og_image      = s4_ap("{$fp}image.jpg","image.jpg");
+$event_json    = null;
+if (file_exists("nmn_{$a[1]}_{$a[0]}.json")) {
+    $event_json = "nmn_{$a[1]}_{$a[0]}.json";
+} else {
+    $jhits = glob('nmn_*.json') ?: [];
+    if (!empty($jhits)) $event_json = basename($jhits[0]);
+}
 
 // ---- Collect station cameras ----
 $station_cams = [];
@@ -526,7 +533,8 @@ body.theme-dark iframe { mix-blend-mode: lighten; }
           <div id="s4mp"></div>
           <p class="caption">
             <a href="obs_<?php echo $date;?>_<?php echo $time;?>.kml"><?php echo htmlspecialchars($t['kml_file']??'KML'); ?></a>
-            &nbsp;|&nbsp;<a href="<?php echo $map_html;?>"><?php echo htmlspecialchars($t['interactive_map']??'Interactive map'); ?></a>
+            &nbsp;|&nbsp;<a href="<?php echo $map_html;?>"><?php echo htmlspecialchars($t['interactive_map']??'Interactive map'); ?></a><?php if ($event_json): ?>
+            &nbsp;|&nbsp;<a href="<?php echo htmlspecialchars($event_json, ENT_QUOTES); ?>">JSON</a><?php endif; ?>
           </p>
         </div>
         <div class="col">
@@ -539,16 +547,19 @@ body.theme-dark iframe { mix-blend-mode: lighten; }
           <div id="s4mp"></div>
           <p class="caption">
             <a href="obs_<?php echo $date;?>_<?php echo $time;?>.kml"><?php echo htmlspecialchars($t['kml_file']??'KML'); ?></a>
-            &nbsp;|&nbsp;<a href="<?php echo $map_html;?>"><?php echo htmlspecialchars($t['interactive_map']??'Interactive map'); ?></a>
+            &nbsp;|&nbsp;<a href="<?php echo $map_html;?>"><?php echo htmlspecialchars($t['interactive_map']??'Interactive map'); ?></a><?php if ($event_json): ?>
+            &nbsp;|&nbsp;<a href="<?php echo htmlspecialchars($event_json, ENT_QUOTES); ?>">JSON</a><?php endif; ?>
           </p>
         </div>
       <?php else: ?>
         <div class="col">
           <img class="plot" src="<?php echo $map_jpg;?>" alt="map">
-          <p class="caption"><a href="obs_<?php echo $date;?>_<?php echo $time;?>.kml"><?php echo htmlspecialchars($t['kml_file']??'KML'); ?></a></p>
+          <p class="caption"><a href="obs_<?php echo $date;?>_<?php echo $time;?>.kml"><?php echo htmlspecialchars($t['kml_file']??'KML'); ?></a><?php if ($event_json): ?>&nbsp;|&nbsp;<a href="<?php echo htmlspecialchars($event_json, ENT_QUOTES); ?>">JSON</a><?php endif; ?></p>
         </div>
       <?php endif; ?>
     </div>
+    <?php elseif ($event_json): ?>
+    <p class="caption"><a href="<?php echo htmlspecialchars($event_json, ENT_QUOTES); ?>">JSON</a></p>
     <?php endif; ?>
 
     <?php $merge_orbit_block = $height_jpg && !$wind_jpg && ($orbit_jpg || $orbit_html); ?>
@@ -786,7 +797,8 @@ body.theme-dark iframe { mix-blend-mode: lighten; }
           <div id="s4smp"></div>
           <p class="caption">
             <a href="obs_<?php echo $date;?>_<?php echo $time;?>.kml"><?php echo htmlspecialchars($t['kml_file']??'KML'); ?></a>
-            &nbsp;|&nbsp;<a href="<?php echo $map_html;?>"><?php echo htmlspecialchars($t['interactive_map']??'Interactive map'); ?></a>
+            &nbsp;|&nbsp;<a href="<?php echo $map_html;?>"><?php echo htmlspecialchars($t['interactive_map']??'Interactive map'); ?></a><?php if ($event_json): ?>
+            &nbsp;|&nbsp;<a href="<?php echo htmlspecialchars($event_json, ENT_QUOTES); ?>">JSON</a><?php endif; ?>
           </p>
         </div>
         <div class="col">
@@ -799,16 +811,19 @@ body.theme-dark iframe { mix-blend-mode: lighten; }
           <div id="s4smp"></div>
           <p class="caption">
             <a href="obs_<?php echo $date;?>_<?php echo $time;?>.kml"><?php echo htmlspecialchars($t['kml_file']??'KML'); ?></a>
-            &nbsp;|&nbsp;<a href="<?php echo $map_html;?>"><?php echo htmlspecialchars($t['interactive_map']??'Interactive map'); ?></a>
+            &nbsp;|&nbsp;<a href="<?php echo $map_html;?>"><?php echo htmlspecialchars($t['interactive_map']??'Interactive map'); ?></a><?php if ($event_json): ?>
+            &nbsp;|&nbsp;<a href="<?php echo htmlspecialchars($event_json, ENT_QUOTES); ?>">JSON</a><?php endif; ?>
           </p>
         </div>
       <?php else: ?>
         <div class="col">
           <img class="plot" src="<?php echo $map_jpg;?>" alt="map">
-          <p class="caption"><a href="obs_<?php echo $date;?>_<?php echo $time;?>.kml"><?php echo htmlspecialchars($t['kml_file']??'KML'); ?></a></p>
+          <p class="caption"><a href="obs_<?php echo $date;?>_<?php echo $time;?>.kml"><?php echo htmlspecialchars($t['kml_file']??'KML'); ?></a><?php if ($event_json): ?>&nbsp;|&nbsp;<a href="<?php echo htmlspecialchars($event_json, ENT_QUOTES); ?>">JSON</a><?php endif; ?></p>
         </div>
       <?php endif; ?>
     </div>
+    <?php elseif ($event_json): ?>
+    <p class="caption"><a href="<?php echo htmlspecialchars($event_json, ENT_QUOTES); ?>">JSON</a></p>
     <?php endif; ?>
 
     <?php if ($height_jpg || $wind_jpg): ?>

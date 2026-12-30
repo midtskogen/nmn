@@ -203,6 +203,12 @@ foreach ($dateKeys as $dateStr) {
         if ($multiOnly && !$isMulti) {
             continue;
         }
+        if ($format === 'obs' && $obsFile === null) {
+            continue;
+        }
+        if ($isBulk && $jsonFile === null) {
+            continue;
+        }
 
         $events[] = [
             'id' => "{$dateStr}/{$timeStr}",

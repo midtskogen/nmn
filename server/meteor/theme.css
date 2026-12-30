@@ -109,6 +109,7 @@ body.theme-dark .month-header:hover {
     color: var(--primary-color);
 }
 
+body.theme-dark .event-container,
 body.theme-dark .observation-link {
     border-bottom-color: var(--border-color);
 }

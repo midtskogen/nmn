@@ -405,13 +405,14 @@ function generateMonthContent($dates, $t) {
             $mediaHTML .= "</div>";
         }
         $jsonHref = '';
-        $jsonCandidate = 'nmn_' . str_replace('/', '_', $date) . '.json';
+        $cleanDate = ltrim($date, './');
+        $jsonCandidate = 'nmn_' . str_replace('/', '_', $cleanDate) . '.json';
         if (file_exists("{$date}/{$jsonCandidate}")) {
-            $jsonHref = "/meteor/" . htmlspecialchars($date, ENT_QUOTES) . "/" . htmlspecialchars($jsonCandidate, ENT_QUOTES);
+            $jsonHref = "/meteor/" . htmlspecialchars($cleanDate, ENT_QUOTES) . "/" . htmlspecialchars($jsonCandidate, ENT_QUOTES);
         } else {
             $jsonHits = glob("{$date}/nmn_*.json") ?: [];
             if (!empty($jsonHits)) {
-                $jsonHref = "/meteor/" . htmlspecialchars($date, ENT_QUOTES) . "/" . htmlspecialchars(basename($jsonHits[0]), ENT_QUOTES);
+                $jsonHref = "/meteor/" . htmlspecialchars($cleanDate, ENT_QUOTES) . "/" . htmlspecialchars(basename($jsonHits[0]), ENT_QUOTES);
             }
         }
         $content .= "<div class='event-container' data-event-type='{$eventType}' data-shower='{$showerType}'>";
@@ -421,7 +422,7 @@ function generateMonthContent($dates, $t) {
         if ($locationInfo) $content .= "<small class='location-details'>{$locationInfo}</small>";
         $content .= "</a>";
         if ($jsonHref !== '') {
-            $content .= "<a href='{$jsonHref}' class='json-link' title='JSON' aria-label='JSON'>{}</a>";
+            $content .= "<a href='{$jsonHref}' class='json-link' title='JSON' aria-label='JSON'></a>";
         }
         $content .= "</div>";
         $content .= $mediaHTML;
@@ -815,12 +816,13 @@ function generateArchivePageHeader($targetYear, $part, $t) {
         .month-header:hover { background-color: #f0f0f0; }
         .toggle-icon { font-size: 0.8em; margin-left: 5px; }
         .minimized-count { font-size: 0.8em; font-weight: normal; color: #666; display: block; font-style: italic; }
-        .event-container { margin-bottom: 5px; padding-bottom: 5px; text-align: center; }
-        .event-header { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
-        .observation-link { display: block; }
+        .event-container { margin-bottom: 5px; padding-bottom: 5px; border-bottom: 1px solid #eee; text-align: center; }
+        .event-container:last-child { border-bottom: none; }
+        .event-header { display: flex; align-items: center; justify-content: center; gap: 6px; }
+        .observation-link { display: block; margin: 0; padding: 0; border-bottom: none; }
         .observation-link span { display: block; }
         .location-details { font-size: 0.8em; }
-        .json-link { display: inline-flex; align-items: center; justify-content: center; font-family: monospace; font-size: 0.72em; font-weight: bold; line-height: 1; padding: 2px 4px; border: 1px solid currentColor; border-radius: 3px; color: inherit; text-decoration: none; opacity: 0.6; flex-shrink: 0; }
+        .json-link { display: inline-block; width: 20px; height: 22px; flex-shrink: 0; opacity: 0.72; text-decoration: none; background-repeat: no-repeat; background-position: center; background-size: contain; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 26'%3E%3Cpath d='M3 1h12l6 6v18H3z' fill='%23fff' stroke='%23555' stroke-width='1.5' stroke-linejoin='round'/%3E%3Cpath d='M15 1v6h6' fill='none' stroke='%23555' stroke-width='1.5' stroke-linejoin='round'/%3E%3Crect x='1' y='12' width='22' height='10' rx='2' fill='%234a6fa5'/%3E%3Ctext x='12' y='19.5' text-anchor='middle' font-family='Arial,Helvetica,sans-serif' font-size='7.2' font-weight='bold' fill='%23fff'%3EJSON%3C/text%3E%3C/svg%3E"); }
         .json-link:hover { opacity: 1; }
         .media-container { margin-top: 5px; }
         .media-swap-container { display: inline-flex; flex-direction: column; align-items: center; gap: 5px; }

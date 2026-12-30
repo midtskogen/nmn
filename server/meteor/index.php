@@ -316,22 +316,41 @@ $lang_short = substr($lang_code, 0, 2);
         .scrollable-table-container img { width: 256px; height: 72px; object-fit: cover; object-position: center; background: #000; }
         .image-checkbox { display: none; }
         
-        /* === STYLES FOR ARCHIVE LIST === */
-        .archive-list-container { padding: 0 15px; }
+        /* === STYLES FOR PINNED ARCHIVE DOCK === */
+        body { padding-bottom: 130px; }
+        .archive-dock {
+            position: fixed;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            z-index: 100;
+            background: #f8f8f8;
+            border-top: 2px solid #bbb;
+            box-shadow: 0 -2px 8px rgba(0, 0, 0, 0.12);
+            padding: 6px 14px 8px;
+            max-height: 22vh;
+            overflow-y: auto;
+            font-size: 0.78em;
+        }
+        .archive-dock h2 {
+            margin: 0 0 4px 0;
+            font-size: 1.05em;
+            text-align: left;
+        }
         .archive-list {
-            column-count: 3; /* Default to 3 columns */
-            column-gap: 25px;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 2px 14px;
             list-style-type: none;
             padding: 0;
             margin: 0;
         }
         .archive-list a {
-            display: inline-block; /* Treat link as a block but let it flow */
-            width: 100%;
-            padding: 4px 0;
+            display: inline-block;
+            padding: 1px 0;
             color: #c01010;
             text-decoration: underline;
-            break-inside: avoid-column; /* Prevents items from breaking across columns */
+            white-space: nowrap;
         }
         .archive-list a:visited { color: #601010; }
 
@@ -421,9 +440,8 @@ $lang_short = substr($lang_code, 0, 2);
         </div>
     </div>
 
-<hr>
-    <h2><?php echo $t['archive_header']; ?></h2>
-    <div class="archive-list-container">
+    <div class="archive-dock">
+        <h2><?php echo $t['archive_header']; ?></h2>
         <div class="archive-list">
             <?php
             $currentYear = date('Y');

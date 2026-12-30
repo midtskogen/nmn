@@ -490,7 +490,7 @@ function generateEventTable($tableData, $t, $isArchivePage = false) {
         $monthCounter++;
         list($year, $monthNum) = explode('-', $yearMonthKey);
 
-        $isInitiallyVisible = ($isArchivePage || $monthCounter <= 3);
+        $isInitiallyVisible = ($isArchivePage || $monthCounter <= 2);
         $initialArrow = $isInitiallyVisible ? '&#9650;' : '&#9660;';
 
         // Write the month fragment file

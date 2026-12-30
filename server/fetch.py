@@ -108,7 +108,7 @@ def _export_event_json(event_dir: Path):
         out_path = event_dir / export_event._default_output_filename(doc['event'])
         tmp_path = out_path.with_suffix('.json.tmp')
         tmp_path.write_text(
-            json.dumps(doc, indent=2, allow_nan=False) + '\n',
+            json.dumps(doc, indent=2, allow_nan=False, ensure_ascii=False) + '\n',
             encoding='utf-8',
         )
         os.replace(tmp_path, out_path)

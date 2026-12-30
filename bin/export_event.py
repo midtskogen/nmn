@@ -1078,7 +1078,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             license_text=args.license,
             sample_dt=args.sample_dt,
         )
-        payload = json.dumps(doc, indent=indent, allow_nan=False) + '\n'
+        payload = json.dumps(doc, indent=indent, allow_nan=False, ensure_ascii=False) + '\n'
 
         if args.output == '-':
             sys.stdout.write(payload)

@@ -286,10 +286,14 @@ $lang_short = substr($lang_code, 0, 2);
         .month-header { font-weight: bold; border-bottom: 2px solid #000; margin-bottom: 5px; display: block; cursor: pointer; }
         .toggle-icon { font-size: 0.8em; margin-left: 5px; }
         .minimized-count { font-size: 0.8em; font-weight: normal; color: #666; display: block; font-style: italic; }
-        .observation-link { display: block; margin-bottom: 5px; padding-bottom: 5px; border-bottom: 1px solid #eee; }
-        .observation-link:last-child { border-bottom: none; }
+        .event-container { margin-bottom: 5px; padding-bottom: 5px; border-bottom: 1px solid #eee; text-align: center; }
+        .event-container:last-child { border-bottom: none; }
+        .event-header { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+        .observation-link { display: block; }
         .observation-link span { display: block; }
         .location-details { font-size: 0.8em; }
+        .json-link { display: inline-flex; align-items: center; justify-content: center; font-family: monospace; font-size: 0.72em; font-weight: bold; line-height: 1; padding: 2px 4px; border: 1px solid currentColor; border-radius: 3px; color: inherit; text-decoration: none; opacity: 0.6; flex-shrink: 0; }
+        .json-link:hover { opacity: 1; }
 
         /* === ADDED FOR IMAGE DISPLAY === */
         .media-container { margin-top: 5px; }

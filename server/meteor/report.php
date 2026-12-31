@@ -127,11 +127,16 @@ $df_table      = s4_ap("{$fp}darkflight_table.html","darkflight_table.html");
 $df_3d         = s4_ap("{$fp}darkflight_map3d.html","darkflight_map3d.html");
 $og_image      = s4_ap("{$fp}image.jpg","image.jpg");
 $event_json    = null;
-if (file_exists("nmn_{$a[1]}_{$a[0]}.json")) {
-    $event_json = "nmn_{$a[1]}_{$a[0]}.json";
+$event_json_id = substr($a[0], 0, 6);
+$event_json_candidate = "nmn_{$a[1]}_{$event_json_id}.json";
+if (file_exists($event_json_candidate)) {
+    $event_json = $event_json_candidate;
 } else {
     $jhits = glob('nmn_*.json') ?: [];
-    if (!empty($jhits)) $event_json = basename($jhits[0]);
+    if (!empty($jhits)) {
+        sort($jhits);
+        $event_json = basename($jhits[0]);
+    }
 }
 
 // ---- Collect station cameras ----

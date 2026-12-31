@@ -1,8 +1,8 @@
 <?php
 /**
  * On-demand month JSON provider for the Norwegian Meteor Network index table.
- * Serves cached month-YYYY-MM-<lang>.json when present, otherwise generates it
- * from YYYYMMdd/HHMMSS event directories (and caches completed past months on disk).
+ * Serves cached month-YYYY-MM-<lang>.json when present and still consistent with
+ * the nmn_*.json files in the event directories; otherwise regenerates it.
  */
 
 define('BASE_PATH', __DIR__);
@@ -28,11 +28,61 @@ $monthNum = $m[2];
 header('Content-Type: application/json; charset=utf-8');
 header('Access-Control-Allow-Origin: *');
 
-$cacheFile = BASE_PATH . "/month-{$year}-{$monthNum}-{$lang}.json";
-if (is_file($cacheFile)) {
-    header('Cache-Control: public, max-age=300');
-    readfile($cacheFile);
+function monthEventDirs($year, $monthNum) {
+    $monthDirPattern = BASE_PATH . sprintf('/%04d%s[0-9][0-9]/*', $year, $monthNum);
+    return glob($monthDirPattern, GLOB_ONLYDIR) ?: [];
+}
+
+function canonicalEventJsonName($dateDir, $timeCode) {
+    return 'nmn_' . $dateDir . '_' . substr($timeCode, 0, 6) . '.json';
+}
+
+function findEventJsonFile($date, $dateDir, $timeCode) {
+    $canonical = canonicalEventJsonName($dateDir, $timeCode);
+    if (is_file("{$date}/{$canonical}")) return $canonical;
+    $hits = glob("{$date}/nmn_*.json") ?: [];
+    if (empty($hits)) return '';
+    sort($hits);
+    return basename($hits[0]);
+}
+
+/**
+ * Validate the part of a cached month file which can be invalidated by a
+ * later event-JSON export.  Only entries which do not already name the
+ * canonical nmn_YYYYMMDD_HHMMSS.json file need a filesystem check.
+ */
+function cachedMonthJsonIsFresh($cacheFile, $year, $monthNum) {
+    $cachedEvents = json_decode((string)@file_get_contents($cacheFile), true);
+    if (!is_array($cachedEvents)) return false;
+
+    foreach ($cachedEvents as $ev) {
+        if (!is_array($ev) || !isset($ev['d']) || !is_string($ev['d'])) return false;
+        if (!preg_match('~^(\d{8})/(\d{6}(?:_\d+)?)$~', $ev['d'], $m)) continue;
+
+        $cachedJson = (isset($ev['j']) && is_string($ev['j'])) ? $ev['j'] : '';
+        $canonical = canonicalEventJsonName($m[1], $m[2]);
+        if ($cachedJson === $canonical) continue;
+        if (is_file(BASE_PATH . "/{$ev['d']}/{$canonical}")) return false;
+    }
+    return true;
+}
+
+function sendJson($json) {
+    $etag = '"' . sha1($json) . '"';
+    header('Cache-Control: no-cache');
+    header('ETag: ' . $etag);
+    $ifNoneMatch = trim((string)($_SERVER['HTTP_IF_NONE_MATCH'] ?? ''));
+    if ($ifNoneMatch === '*' || ($ifNoneMatch !== '' && strpos($ifNoneMatch, $etag) !== false)) {
+        http_response_code(304);
+        exit;
+    }
+    echo $json;
     exit;
+}
+
+$cacheFile = BASE_PATH . "/month-{$year}-{$monthNum}-{$lang}.json";
+if (is_file($cacheFile) && cachedMonthJsonIsFresh($cacheFile, $year, $monthNum)) {
+    sendJson((string)file_get_contents($cacheFile));
 }
 
 $langPrefix = ($lang === 'nb') ? '' : ($lang . '_');
@@ -48,8 +98,7 @@ function formatDayWithSuffixLocal($day) {
     return $day . 'th';
 }
 
-$monthDirPattern = BASE_PATH . sprintf('/%04d%s[0-9][0-9]/*', $year, $monthNum);
-$dates = glob($monthDirPattern, GLOB_ONLYDIR) ?: [];
+$dates = monthEventDirs($year, $monthNum);
 rsort($dates);
 
 $events = [];
@@ -135,9 +184,7 @@ foreach ($dates as $date) {
         $unprocList[] = $hasVid ? [$camRel, 1] : [$camRel];
     }
 
-    $jsonFile = '';
-    $jsonHits = glob("{$date}/nmn_*.json") ?: [];
-    if (!empty($jsonHits)) $jsonFile = basename($jsonHits[0]);
+    $jsonFile = findEventJsonFile($date, $dateDir, $timeCode);
 
     $rec = [
         'd' => "{$dateDir}/{$timeCode}",
@@ -154,17 +201,15 @@ foreach ($dates as $date) {
 
 $json = json_encode($events, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
 
-// Cache completed past months on disk so subsequent requests are instant
+// Cache completed past months, and refresh pre-generated cache files for the
+// current month when they were present but stale.
 $currentYm = gmdate('Y-m');
-if ($month < $currentYm) {
+if ($month < $currentYm || is_file($cacheFile)) {
     $tmp = $cacheFile . '.' . getmypid() . '.tmp';
     if (@file_put_contents($tmp, $json) !== false) {
         @chmod($tmp, 0664);
         @rename($tmp, $cacheFile);
     }
-    header('Cache-Control: public, max-age=86400');
-} else {
-    header('Cache-Control: public, max-age=120');
 }
 
-echo $json;
+sendJson($json);

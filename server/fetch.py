@@ -99,6 +99,48 @@ except ImportError:
     EXPORT_EVENT_AVAILABLE = False
 
 
+def _update_month_json_caches(event_dir: Path, json_filename: str):
+    """Add a newly exported JSON filename to existing month cache files."""
+    try:
+        date_dir = event_dir.parent.name
+        if not re.fullmatch(r'\d{8}', date_dir):
+            return
+        month_key = f'{date_dir[:4]}-{date_dir[4:6]}'
+        event_key = f'{date_dir}/{event_dir.name}'
+        meteor_dir = event_dir.parent.parent
+        cache_files = sorted(meteor_dir.glob(f'month-{month_key}-*.json'))
+        if not cache_files:
+            return
+
+        lock_path = meteor_dir / f'.month-{month_key}-cache.lock'
+        with open(lock_path, 'a', encoding='utf-8') as lock_file:
+            fcntl.flock(lock_file, fcntl.LOCK_EX)
+            for cache_path in cache_files:
+                try:
+                    events = json.loads(cache_path.read_text(encoding='utf-8'))
+                except Exception:
+                    continue
+                if not isinstance(events, list):
+                    continue
+                changed = False
+                for rec in events:
+                    if not isinstance(rec, dict):
+                        continue
+                    if rec.get('d') == event_key and rec.get('j') != json_filename:
+                        rec['j'] = json_filename
+                        changed = True
+                if not changed:
+                    continue
+                tmp_path = cache_path.with_name(f'{cache_path.name}.{os.getpid()}.tmp')
+                tmp_path.write_text(
+                    json.dumps(events, separators=(',', ':'), ensure_ascii=False),
+                    encoding='utf-8',
+                )
+                os.replace(tmp_path, cache_path)
+    except Exception as e:
+        logging.warning(f"Failed to update month JSON caches for {event_dir}: {e}")
+
+
 def _export_event_json(event_dir: Path):
     """Write the self-contained event JSON file for event_dir (best-effort)."""
     if not EXPORT_EVENT_AVAILABLE:
@@ -112,6 +154,7 @@ def _export_event_json(event_dir: Path):
             encoding='utf-8',
         )
         os.replace(tmp_path, out_path)
+        _update_month_json_caches(event_dir, out_path.name)
         logging.info(f"Exported event JSON: {out_path}")
     except Exception as e:
         logging.warning(f"Failed to export event JSON for {event_dir}: {e}")

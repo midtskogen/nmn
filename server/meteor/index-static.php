@@ -505,12 +505,15 @@ function generateMonthData($dates, $t) {
         }
 
         $jsonFile = '';
-        $jsonCandidate = 'nmn_' . str_replace('/', '_', $cleanDate) . '.json';
+        $jsonCandidate = 'nmn_' . $dateDir . '_' . substr($timeCode, 0, 6) . '.json';
         if (file_exists("{$date}/{$jsonCandidate}")) {
             $jsonFile = $jsonCandidate;
         } else {
             $jsonHits = glob("{$date}/nmn_*.json") ?: [];
-            if (!empty($jsonHits)) $jsonFile = basename($jsonHits[0]);
+            if (!empty($jsonHits)) {
+                sort($jsonHits);
+                $jsonFile = basename($jsonHits[0]);
+            }
         }
 
         $item = [
@@ -553,7 +556,7 @@ function generateEventTable($tableData, $t, $isArchivePage = false) {
         $monthData = generateMonthData($dates, $t);
         $jsonFile = BASE_PATH . "/month-{$year}-{$monthNum}-{$lang_short}.json";
         atomic_write($jsonFile, json_encode($monthData['events'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
-        $jsonUrl = "/meteor/month-{$year}-{$monthNum}-{$lang_short}.json";
+        $jsonUrl = "/meteor/month-data.php?month={$year}-{$monthNum}&amp;lang={$lang_short}";
 
         // Pre-compute per-filter counts for the minimized-count indicator
         $countAttrs = '';

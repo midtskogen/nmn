@@ -298,7 +298,18 @@ function generateMediaItem($imgPath, $videoExt, $altText) {
  * @param array $t The translation array for the current language.
  * @return string The HTML for the filters.
  */
-function generateFilterControls($t) {
+function generateFilterControls($t, $isArchivePage = false) {
+    $dateLabels = [
+        'nb' => ['header' => 'Tidsrom', 'from' => 'Fra', 'to' => 'Til', 'all' => 'Alle', 'download' => 'Last ned JSON (.tar.bz2)', 'download_title' => 'Last ned alle nmn_*.json-filer i valgt tidsrom som tar.bz2-arkiv'],
+        'en' => ['header' => 'Time range', 'from' => 'From', 'to' => 'To', 'all' => 'All', 'download' => 'Download JSON (.tar.bz2)', 'download_title' => 'Download all nmn_*.json files in the selected time range as a tar.bz2 archive'],
+        'de' => ['header' => 'Zeitraum', 'from' => 'Von', 'to' => 'Bis', 'all' => 'Alle', 'download' => 'JSON herunterladen (tar)', 'download_title' => 'Alle nmn_*.json-Dateien im gewählten Zeitraum als tar.bz2-Archiv herunterladen'],
+        'cs' => ['header' => 'Časové období', 'from' => 'Od', 'to' => 'Do', 'all' => 'Vše', 'download' => 'Stáhnout JSON (.tar.bz2)', 'download_title' => 'Stáhnout všechny soubory nmn_*.json ve zvoleném období jako archiv tar.bz2'],
+        'fi' => ['header' => 'Aikaväli', 'from' => 'Alkaen', 'to' => 'Asti', 'all' => 'Kaikki', 'download' => 'Lataa JSON (.tar.bz2)', 'download_title' => 'Lataa kaikki nmn_*.json-tiedostot valitulta aikaväliltä tar.bz2-arkistona'],
+        'lv' => ['header' => 'Laika posms', 'from' => 'No', 'to' => 'Līdz', 'all' => 'Visi', 'download' => 'Lejupielādēt JSON (.tar.bz2)', 'download_title' => 'Lejupielādēt visus nmn_*.json failus izvēlētajā laika posmā kā tar.bz2 arhīvu'],
+    ];
+    $dl = $dateLabels[$t['lang_short']] ?? $dateLabels['en'];
+    $defaultFrom = $isArchivePage ? '' : gmdate('Y-m-d', strtotime('-60 days'));
+    $defaultTo = $isArchivePage ? '' : gmdate('Y-m-d');
     return <<<HTML
     <div class="filter-container">
         <fieldset>
@@ -312,12 +323,85 @@ function generateFilterControls($t) {
             <label><input type="radio" name="eventFilter" value="leonider">{$t['filter_leonids']}</label>
             <label><input type="radio" name="eventFilter" value="geminider">{$t['filter_geminids']}</label>
         </fieldset>
-        <fieldset>
-            <legend>{$t['display_options_header']}</legend>
-            <label><input type="radio" name="displayChoice" value="none" checked>{$t['display_no_images']}</label>
-            <label><input type="radio" name="displayChoice" value="unprocessed">{$t['display_unprocessed']}</label>
-            <label><input type="radio" name="displayChoice" value="processed">{$t['display_processed']}</label>
-        </fieldset>
+        <div class="filter-row-secondary" style="display:flex;flex-wrap:wrap;gap:12px;align-items:stretch;justify-content:center;margin-top:6px;">
+            <fieldset style="flex:1 1 240px;margin:0;">
+                <legend>{$t['display_options_header']}</legend>
+                <label><input type="radio" name="displayChoice" value="none" checked>{$t['display_no_images']}</label>
+                <label><input type="radio" name="displayChoice" value="unprocessed">{$t['display_unprocessed']}</label>
+                <label><input type="radio" name="displayChoice" value="processed">{$t['display_processed']}</label>
+                <div style="margin-top:6px;">
+                    <button type="button" id="downloadJsonTar" title="{$dl['download_title']}" style="font-size:0.85em;padding:1px 8px;cursor:pointer;">{$dl['download']}</button>
+                </div>
+            </fieldset>
+            <fieldset style="flex:1 1 260px;margin:0;">
+                <legend>{$dl['header']}</legend>
+                <style>
+                    .dual-range-wrap { position: relative; height: 24px; margin: 4px 0 2px; user-select: none; }
+                    .dual-range-track { position: absolute; left: 0; right: 0; top: 10px; height: 4px; border-radius: 2px; background: #ccc; }
+                    .dual-range-fill { position: absolute; top: 7px; height: 10px; border-radius: 4px; background: #4a6fa5; cursor: grab; }
+                    .dual-range-fill.dragging { cursor: grabbing; }
+                    .dual-range-wrap input[type="range"] {
+                        position: absolute; left: 0; top: 0; width: 100%; height: 24px; margin: 0;
+                        background: transparent; pointer-events: none; -webkit-appearance: none; appearance: none;
+                    }
+                    .dual-range-wrap input[type="range"]::-webkit-slider-thumb {
+                        -webkit-appearance: none; appearance: none; pointer-events: auto;
+                        width: 14px; height: 14px; border-radius: 50%; background: #4a6fa5;
+                        border: 2px solid #fff; box-shadow: 0 1px 3px rgba(0,0,0,0.4); cursor: pointer;
+                    }
+                    .dual-range-wrap input[type="range"]::-moz-range-thumb {
+                        pointer-events: auto; width: 14px; height: 14px; border-radius: 50%;
+                        background: #4a6fa5; border: 2px solid #fff; box-shadow: 0 1px 3px rgba(0,0,0,0.4); cursor: pointer;
+                    }
+                    .dual-range-bounds { display: flex; justify-content: space-between; font-size: 0.78em; color: #666; font-family: monospace; margin-bottom: 6px; }
+                    body.theme-dark .dual-range-track { background: #3a4668; }
+                    body.theme-dark .dual-range-fill { background: #6aa2ff; }
+                    body.theme-dark .dual-range-wrap input[type="range"]::-webkit-slider-thumb { background: #6aa2ff; border-color: #161b2c; }
+                    body.theme-dark .dual-range-wrap input[type="range"]::-moz-range-thumb { background: #6aa2ff; border-color: #161b2c; }
+                    body.theme-dark .dual-range-bounds { color: #9aa7c7; }
+                </style>
+                <div class="date-range-controls" style="text-align:left;">
+                    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px;font-size:0.9em;">
+                        <span style="display:inline-flex;align-items:center;gap:3px;">
+                            <label for="dateFrom" style="margin:0;">{$dl['from']}:</label>
+                            <input type="text" id="dateFrom" value="{$defaultFrom}" placeholder="YYYY-MM-DD" pattern="\d{4}-\d{2}-\d{2}" maxlength="10" style="width:82px;font-family:monospace;font-size:0.95em;padding:1px 4px;">
+                            <button type="button" class="date-pick-btn" data-target="dateFrom" title="{$dl['from']}" style="padding:1px 4px;cursor:pointer;line-height:1;">&#128197;</button>
+                            <input type="date" id="dateFromPicker" value="{$defaultFrom}" tabindex="-1" aria-hidden="true" style="position:absolute;opacity:0;width:0;height:0;pointer-events:none;">
+                        </span>
+                        <span style="display:inline-flex;align-items:center;gap:3px;">
+                            <label for="dateTo" style="margin:0;">{$dl['to']}:</label>
+                            <input type="text" id="dateTo" value="{$defaultTo}" placeholder="YYYY-MM-DD" pattern="\d{4}-\d{2}-\d{2}" maxlength="10" style="width:82px;font-family:monospace;font-size:0.95em;padding:1px 4px;">
+                            <button type="button" class="date-pick-btn" data-target="dateTo" title="{$dl['to']}" style="padding:1px 4px;cursor:pointer;line-height:1;">&#128197;</button>
+                            <input type="date" id="dateToPicker" value="{$defaultTo}" tabindex="-1" aria-hidden="true" style="position:absolute;opacity:0;width:0;height:0;pointer-events:none;">
+                        </span>
+                        <span class="date-presets" style="display:inline-flex;gap:4px;flex-wrap:wrap;margin-left:auto;">
+                            <button type="button" data-days="7" style="font-size:0.85em;padding:1px 6px;cursor:pointer;">7d</button>
+                            <button type="button" data-days="30" style="font-size:0.85em;padding:1px 6px;cursor:pointer;">30d</button>
+                            <button type="button" data-days="60" style="font-size:0.85em;padding:1px 6px;cursor:pointer;">60d</button>
+                            <button type="button" data-days="150" style="font-size:0.85em;padding:1px 6px;cursor:pointer;">150d</button>
+                        </span>
+                    </div>
+                    <div class="dual-range-wrap">
+                        <div class="dual-range-track"></div>
+                        <div class="dual-range-fill" id="dateSliderFill"></div>
+                        <input type="range" id="dateSliderFrom" min="0" max="180" value="0" aria-label="{$dl['from']}">
+                        <input type="range" id="dateSliderTo" min="0" max="180" value="180" aria-label="{$dl['to']}">
+                    </div>
+                    <div class="dual-range-bounds" style="margin-bottom:0;align-items:center;">
+                        <span style="display:inline-flex;align-items:center;gap:3px;">
+                            <span id="dateSliderMinLabel"></span>
+                            <button type="button" id="datePanLeft1" title="-1d" style="font-size:0.95em;padding:0 5px;cursor:pointer;line-height:1.2;">&#8249;</button>
+                            <button type="button" id="datePanLeft30" title="-30d" style="font-size:0.95em;padding:0 4px;cursor:pointer;line-height:1.2;">&#171;</button>
+                        </span>
+                        <span style="display:inline-flex;align-items:center;gap:3px;">
+                            <button type="button" id="datePanRight30" title="+30d" style="font-size:0.95em;padding:0 4px;cursor:pointer;line-height:1.2;">&#187;</button>
+                            <button type="button" id="datePanRight1" title="+1d" style="font-size:0.95em;padding:0 5px;cursor:pointer;line-height:1.2;">&#8250;</button>
+                            <span id="dateSliderMaxLabel"></span>
+                        </span>
+                    </div>
+                </div>
+            </fieldset>
+        </div>
     </div>
 HTML;
 }
@@ -477,11 +561,9 @@ function generateEventTable($tableData, $t, $isArchivePage = false) {
             $countAttrs .= " data-count-{$filter}='{$cnt}'";
         }
 
-        $displayStyle = $isInitiallyVisible ? 'block' : 'none';
         $html .= "\t\t\t<td class='month-cell'>\n";
-        $html .= "\t\t\t\t<strong class='month-header' data-toggle-month='month-{$year}-{$monthNum}'>" . ($monthNames[$monthNum] ?? '') . "&nbsp;<span class='toggle-icon'>{$initialArrow}</span></strong>\n";
-        $html .= "\t\t\t\t<div id='month-{$year}-{$monthNum}' class='month-content' style='display: {$displayStyle};' data-month-json='{$jsonUrl}'{$countAttrs}></div>";
-        $html .= "<span class='minimized-count' style='display: " . ($isInitiallyVisible ? 'none' : 'block') . ";'></span></td>\n";
+        $html .= "\t\t\t\t<strong class='month-header'>" . ($monthNames[$monthNum] ?? '') . " {$year}</strong>\n";
+        $html .= "\t\t\t\t<div id='month-{$year}-{$monthNum}' class='month-content' style='display: block;' data-month-json='{$jsonUrl}'></div></td>\n";
     }
     $html .= "\t\t</tr>\n\t</table>\n";
     return $html;
@@ -492,10 +574,13 @@ function generateEventTable($tableData, $t, $isArchivePage = false) {
  * @param array $t The translation array for the current language.
  * @return string The HTML footer string.
  */
-function generatePageFooter($t) {
+function generatePageFooter($t, $isArchivePage = false) {
     $hidden_singular = $t['hidden_singular'];
     $hidden_plural = $t['hidden_plural'];
     $show_all_label = ($t['lang_short'] === 'nb') ? 'Vis alle' : 'Show all';
+    $lang_short_js = json_encode($t['lang_short']);
+    $months_js = json_encode($t['month_names'], JSON_UNESCAPED_UNICODE);
+    $is_archive_js = $isArchivePage ? 'true' : 'false';
     return <<<HTML
     <script>
     (function() { // Wrap everything in an IIFE to avoid global scope pollution
@@ -505,6 +590,9 @@ function generatePageFooter($t) {
         const BATCH_SIZE = 80;
         const PLACEHOLDER_SRC = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
         const SHOW_ALL_LABEL = '{$show_all_label}';
+        const LANG_SHORT = {$lang_short_js};
+        const MONTH_NAMES = {$months_js};
+        const IS_ARCHIVE_PAGE = {$is_archive_js};
         const monthCache = new Map();     // url -> Promise<Array> | Array
         const monthState = new WeakMap(); // contentEl -> { filtered, rendered, sentinel, showAllBtn }
 
@@ -543,6 +631,58 @@ function generatePageFooter($t) {
         function getSelectedDisplay() {
             const el = document.querySelector('input[name="displayChoice"]:checked');
             return el ? el.value : 'none';
+        }
+
+        function parseIsoDate(str) {
+            const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec((str || '').trim());
+            return m ? (m[1] + m[2] + m[3]) : '';
+        }
+
+        function getDateRange() {
+            const fromEl = document.getElementById('dateFrom');
+            const toEl = document.getElementById('dateTo');
+            const from = parseIsoDate(fromEl ? fromEl.value : '');
+            const to = parseIsoDate(toEl ? toEl.value : '');
+            return { from, to };
+        }
+
+        function matchesDateRange(ev, range) {
+            if (!range.from && !range.to) return true;
+            const d = ev.d.slice(0, 8);
+            if (range.from && d < range.from) return false;
+            if (range.to && d > range.to) return false;
+            return true;
+        }
+
+        function monthOverlapsRange(monthId, range) {
+            if (!range.from && !range.to) return true;
+            const m = /^month-(\d{4})-(\d{2})$/.exec(monthId || '');
+            if (!m) return true;
+            const start = m[1] + m[2] + '01';
+            const end = m[1] + m[2] + '31';
+            if (range.from && end < range.from) return false;
+            if (range.to && start > range.to) return false;
+            return true;
+        }
+
+        function setMonthVisibility(cell, visible) {
+            const content = cell.querySelector('.month-content');
+            const icon = cell.querySelector('.toggle-icon');
+            const countSpan = cell.querySelector('.minimized-count');
+            if (!content) return;
+            content.style.display = visible ? 'block' : 'none';
+            if (icon) icon.innerHTML = visible ? '&#9650;' : '&#9660;';
+            if (countSpan) countSpan.style.display = visible ? 'none' : 'block';
+        }
+
+        function syncMonthsToDateRange() {
+            const range = getDateRange();
+            if (!range.from && !range.to) return;
+            document.querySelectorAll('.month-cell').forEach(cell => {
+                const content = cell.querySelector('.month-content');
+                if (!content) return;
+                setMonthVisibility(cell, monthOverlapsRange(content.id, range));
+            });
         }
 
         function matchesFilter(ev, filter) {
@@ -667,7 +807,8 @@ function generatePageFooter($t) {
             if (prev && prev.sentinel) sentinelObserver.unobserve(prev.sentinel);
 
             const filter = getSelectedFilter();
-            const filtered = events.filter(ev => matchesFilter(ev, filter));
+            const range = getDateRange();
+            const filtered = events.filter(ev => matchesFilter(ev, filter) && matchesDateRange(ev, range));
             content.innerHTML = '';
 
             const showAllBtn = document.createElement('button');
@@ -718,28 +859,14 @@ function generatePageFooter($t) {
                 .catch(() => {});
         }
 
-        function updateMinimizedCounts() {
-            const selectedFilter = getSelectedFilter();
-            document.querySelectorAll('.month-cell').forEach(cell => {
-                const content = cell.querySelector('.month-content');
-                const countSpan = cell.querySelector('.minimized-count');
-                if (!content || !countSpan) return;
-
-                const attr = content.getAttribute('data-count-' + selectedFilter);
-                const count = attr !== null ? parseInt(attr, 10) : 0;
-                countSpan.textContent = count > 0 ? (count === 1 ? '1 $hidden_singular' : count + ' $hidden_plural') : '';
-            });
-        }
-
         function applyStateToVisibleMonths() {
             const showImages = getSelectedDisplay() !== 'none';
             document.body.classList.toggle('images-are-shown', showImages);
             document.querySelectorAll('.month-content').forEach(content => {
-                if (content.style.display === 'block') {
+                if (content.style.display !== 'none') {
                     ensureMonthRendered(content);
                 }
             });
-            updateMinimizedCounts();
         }
 
         // --- Setup Listeners for Clicks, Changes, Hovers ---
@@ -751,25 +878,493 @@ function generatePageFooter($t) {
                 radio.addEventListener('change', applyStateToVisibleMonths)
             );
 
-            document.querySelectorAll('.month-header').forEach(header => {
-                header.addEventListener('click', function() {
-                    const monthContent = this.nextElementSibling;
-                    const icon = this.querySelector('.toggle-icon');
-                    const countSpan = this.parentElement.querySelector('.minimized-count');
-                    if (monthContent && icon && countSpan) {
-                        const isHidden = monthContent.style.display === 'none';
-                        if (isHidden) {
-                            monthContent.style.display = 'block';
-                            ensureMonthRendered(monthContent);
-                        } else {
-                            monthContent.style.display = 'none';
+            const dateFromEl = document.getElementById('dateFrom');
+            const dateToEl = document.getElementById('dateTo');
+            const dateFromPicker = document.getElementById('dateFromPicker');
+            const dateToPicker = document.getElementById('dateToPicker');
+            const sliderFrom = document.getElementById('dateSliderFrom');
+            const sliderTo = document.getElementById('dateSliderTo');
+            const sliderFill = document.getElementById('dateSliderFill');
+            const sliderMinLabel = document.getElementById('dateSliderMinLabel');
+            const sliderMaxLabel = document.getElementById('dateSliderMaxLabel');
+            const panLeft30Btn = document.getElementById('datePanLeft30');
+            const panLeft1Btn = document.getElementById('datePanLeft1');
+            const panRight1Btn = document.getElementById('datePanRight1');
+            const panRight30Btn = document.getElementById('datePanRight30');
+
+            const DAY_MS = 86400000;
+            const MAX_SPAN_DAYS = 150;
+            const WINDOW_DAYS = 180;
+            const EARLIEST_MS = Date.UTC(2015, 2, 15); // 2015-03-15
+
+            const nowDate = new Date();
+            const TODAY_MS = Date.UTC(nowDate.getUTCFullYear(), nowDate.getUTCMonth(), nowDate.getUTCDate());
+
+            // Remember pre-generated static month JSON URLs and default header text
+            const staticMonthUrls = new Map();
+            const initialMonthIds = [];
+            document.querySelectorAll('.month-content').forEach(el => {
+                const u = el.getAttribute('data-month-json');
+                if (el.id && u) {
+                    staticMonthUrls.set(el.id, u);
+                    initialMonthIds.push(el.id);
+                }
+            });
+            const yearHeaderEl = document.querySelector('.year-header');
+            const defaultYearHeaderText = yearHeaderEl ? yearHeaderEl.textContent : '';
+
+            let sliderMinMs = TODAY_MS - WINDOW_DAYS * DAY_MS;
+            let sliderMaxMs = TODAY_MS;
+            let sliderMaxDays = WINDOW_DAYS;
+            let hardMinMs = EARLIEST_MS;
+            let hardMaxMs = TODAY_MS;
+
+            function isoToUtcMs(iso) {
+                const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec((iso || '').trim());
+                if (!m) return null;
+                return Date.UTC(parseInt(m[1], 10), parseInt(m[2], 10) - 1, parseInt(m[3], 10));
+            }
+            function utcMsToIso(ms) {
+                return new Date(ms).toISOString().slice(0, 10);
+            }
+
+            (function initSliderBounds() {
+                const monthIds = Array.from(document.querySelectorAll('.month-content'))
+                    .map(el => /^month-(\d{4})-(\d{2})$/.exec(el.id || ''))
+                    .filter(Boolean)
+                    .map(m => ({ y: parseInt(m[1], 10), mo: parseInt(m[2], 10) }));
+                if (IS_ARCHIVE_PAGE && monthIds.length) {
+                    monthIds.sort((a, b) => (a.y - b.y) || (a.mo - b.mo));
+                    const first = monthIds[0];
+                    const last = monthIds[monthIds.length - 1];
+                    hardMinMs = Date.UTC(first.y, first.mo - 1, 1);
+                    hardMaxMs = Date.UTC(last.y, last.mo, 0);
+                    sliderMinMs = hardMinMs;
+                    sliderMaxMs = hardMaxMs;
+                } else {
+                    hardMinMs = EARLIEST_MS;
+                    hardMaxMs = TODAY_MS;
+                    sliderMaxMs = TODAY_MS;
+                    sliderMinMs = Math.max(hardMinMs, sliderMaxMs - WINDOW_DAYS * DAY_MS);
+                }
+                sliderMaxDays = Math.max(1, Math.round((sliderMaxMs - sliderMinMs) / DAY_MS));
+                updateSliderChrome();
+            })();
+
+            function updateSliderChrome() {
+                if (sliderFrom) { sliderFrom.min = '0'; sliderFrom.max = String(sliderMaxDays); }
+                if (sliderTo) { sliderTo.min = '0'; sliderTo.max = String(sliderMaxDays); }
+                if (sliderMinLabel) sliderMinLabel.textContent = utcMsToIso(sliderMinMs);
+                if (sliderMaxLabel) sliderMaxLabel.textContent = utcMsToIso(sliderMaxMs);
+            }
+
+            function updatePanButtons() {
+                const fromMs = isoToUtcMs(dateFromEl ? dateFromEl.value : '');
+                const toMs = isoToUtcMs(dateToEl ? dateToEl.value : '');
+                if (panLeft30Btn) panLeft30Btn.disabled = (fromMs !== null && fromMs <= hardMinMs);
+                if (panLeft1Btn) panLeft1Btn.disabled = (fromMs !== null && fromMs <= hardMinMs);
+                if (panRight1Btn) panRight1Btn.disabled = (toMs !== null && toMs >= hardMaxMs);
+                if (panRight30Btn) panRight30Btn.disabled = (toMs !== null && toMs >= hardMaxMs);
+            }
+
+            function clampAndEnforceSpan(fromMs, toMs, anchor) {
+                if (fromMs === null && toMs === null) return { fromMs: null, toMs: null };
+                if (fromMs === null) fromMs = Math.max(hardMinMs, toMs - MAX_SPAN_DAYS * DAY_MS);
+                if (toMs === null) toMs = Math.min(hardMaxMs, fromMs + MAX_SPAN_DAYS * DAY_MS);
+                fromMs = Math.max(hardMinMs, Math.min(hardMaxMs, fromMs));
+                toMs = Math.max(hardMinMs, Math.min(hardMaxMs, toMs));
+                if (fromMs > toMs) {
+                    if (anchor === 'from') toMs = fromMs;
+                    else fromMs = toMs;
+                }
+                if (!IS_ARCHIVE_PAGE && (toMs - fromMs) > MAX_SPAN_DAYS * DAY_MS) {
+                    if (anchor === 'from') {
+                        toMs = Math.min(hardMaxMs, fromMs + MAX_SPAN_DAYS * DAY_MS);
+                    } else {
+                        fromMs = Math.max(hardMinMs, toMs - MAX_SPAN_DAYS * DAY_MS);
+                    }
+                }
+                return { fromMs, toMs };
+            }
+
+            function ensureWindowContains(fromMs, toMs) {
+                if (IS_ARCHIVE_PAGE || fromMs === null || toMs === null) return;
+                if (fromMs < sliderMinMs || toMs > sliderMaxMs) {
+                    const spanDays = Math.round((toMs - fromMs) / DAY_MS);
+                    const padDays = Math.max(0, Math.floor((WINDOW_DAYS - spanDays) / 2));
+                    let newMin = fromMs - padDays * DAY_MS;
+                    let newMax = newMin + WINDOW_DAYS * DAY_MS;
+                    if (newMax > hardMaxMs) {
+                        newMax = hardMaxMs;
+                        newMin = Math.max(hardMinMs, newMax - WINDOW_DAYS * DAY_MS);
+                    }
+                    if (newMin < hardMinMs) {
+                        newMin = hardMinMs;
+                        newMax = Math.min(hardMaxMs, newMin + WINDOW_DAYS * DAY_MS);
+                    }
+                    sliderMinMs = newMin;
+                    sliderMaxMs = newMax;
+                    sliderMaxDays = Math.max(1, Math.round((sliderMaxMs - sliderMinMs) / DAY_MS));
+                    updateSliderChrome();
+                }
+            }
+
+            function updateSliderFill() {
+                if (!sliderFrom || !sliderTo || !sliderFill || sliderMaxDays <= 0) return;
+                const a = parseInt(sliderFrom.value, 10);
+                const b = parseInt(sliderTo.value, 10);
+                const leftPct = (a / sliderMaxDays) * 100;
+                const rightPct = (b / sliderMaxDays) * 100;
+                sliderFill.style.left = leftPct + '%';
+                sliderFill.style.width = Math.max(0, rightPct - leftPct) + '%';
+                sliderFrom.style.zIndex = (a >= sliderMaxDays - 1) ? '4' : '3';
+                sliderTo.style.zIndex = '3';
+            }
+
+            function setDateInputs(fromMs, toMs) {
+                const fromIso = fromMs !== null ? utcMsToIso(fromMs) : '';
+                const toIso = toMs !== null ? utcMsToIso(toMs) : '';
+                if (dateFromEl) dateFromEl.value = fromIso;
+                if (dateToEl) dateToEl.value = toIso;
+                if (dateFromPicker) dateFromPicker.value = fromIso;
+                if (dateToPicker) dateToPicker.value = toIso;
+            }
+
+            function syncSliderFromInputs() {
+                if (!sliderFrom || !sliderTo || sliderMinMs === null) return;
+                const fromMs = isoToUtcMs(dateFromEl ? dateFromEl.value : '');
+                const toMs = isoToUtcMs(dateToEl ? dateToEl.value : '');
+                ensureWindowContains(fromMs, toMs);
+                let a = fromMs !== null ? Math.round((fromMs - sliderMinMs) / DAY_MS) : 0;
+                let b = toMs !== null ? Math.round((toMs - sliderMinMs) / DAY_MS) : sliderMaxDays;
+                a = Math.max(0, Math.min(sliderMaxDays, a));
+                b = Math.max(0, Math.min(sliderMaxDays, b));
+                if (a > b) a = b;
+                sliderFrom.value = String(a);
+                sliderTo.value = String(b);
+                updateSliderFill();
+                updatePanButtons();
+            }
+
+            function rebuildMonthColumnsIfNeeded() {
+                if (IS_ARCHIVE_PAGE) return;
+                const fromMs = isoToUtcMs(dateFromEl ? dateFromEl.value : '');
+                const toMs = isoToUtcMs(dateToEl ? dateToEl.value : '');
+                if (fromMs === null || toMs === null) return;
+
+                const months = [];
+                const dStart = new Date(fromMs);
+                const dEnd = new Date(toMs);
+                let y = dEnd.getUTCFullYear();
+                let mo = dEnd.getUTCMonth() + 1;
+                const minY = dStart.getUTCFullYear();
+                const minMo = dStart.getUTCMonth() + 1;
+                while (y > minY || (y === minY && mo >= minMo)) {
+                    const moStr = mo < 10 ? ('0' + mo) : String(mo);
+                    months.push({ y, moStr, id: 'month-' + y + '-' + moStr });
+                    mo--;
+                    if (mo === 0) { mo = 12; y--; }
+                    if (months.length > 7) break;
+                }
+
+                const targetIds = months.map(m => m.id);
+
+                if (yearHeaderEl) {
+                    yearHeaderEl.textContent = utcMsToIso(fromMs) + ' \u2013 ' + utcMsToIso(toMs);
+                }
+
+                const existingIds = Array.from(document.querySelectorAll('.month-content')).map(el => el.id);
+                if (existingIds.length === targetIds.length && existingIds.every((id, i) => id === targetIds[i])) {
+                    return;
+                }
+
+                const tbodyRow = document.querySelector('.months-table tr');
+                if (!tbodyRow) return;
+                tbodyRow.innerHTML = '';
+                targetIds.forEach(id => {
+                    const m = /^month-(\d{4})-(\d{2})$/.exec(id);
+                    if (!m) return;
+                    const yr = m[1], moStr = m[2];
+                    const monthTitle = (MONTH_NAMES[moStr] || moStr) + ' ' + yr;
+                    const jsonUrl = staticMonthUrls.has(id)
+                        ? staticMonthUrls.get(id)
+                        : ('/meteor/month-data.php?month=' + yr + '-' + moStr + '&lang=' + LANG_SHORT);
+
+                    const td = document.createElement('td');
+                    td.className = 'month-cell';
+
+                    const header = document.createElement('strong');
+                    header.className = 'month-header';
+                    header.textContent = monthTitle;
+
+                    const content = document.createElement('div');
+                    content.id = id;
+                    content.className = 'month-content';
+                    content.style.display = 'block';
+                    content.setAttribute('data-month-json', jsonUrl);
+
+                    td.appendChild(header);
+                    td.appendChild(content);
+                    tbodyRow.appendChild(td);
+                });
+            }
+
+            function onDateRangeChanged() {
+                rebuildMonthColumnsIfNeeded();
+                applyStateToVisibleMonths();
+            }
+            window._nmnRefreshTable = onDateRangeChanged;
+
+            let sliderTimer = null;
+            function scheduleRangeUpdate(delay) {
+                clearTimeout(sliderTimer);
+                sliderTimer = setTimeout(onDateRangeChanged, delay);
+            }
+
+            function applyDates(fromMs, toMs, anchor, delay) {
+                const res = clampAndEnforceSpan(fromMs, toMs, anchor);
+                setDateInputs(res.fromMs, res.toMs);
+                syncSliderFromInputs();
+                if (delay > 0) scheduleRangeUpdate(delay);
+                else { clearTimeout(sliderTimer); onDateRangeChanged(); }
+            }
+
+            // Edge-panning when user drags past left or right end of slider
+            let activeThumb = null;
+            let edgePanInterval = null;
+            let edgePanTicks = 0;
+
+            function stopEdgePan() {
+                if (edgePanInterval) {
+                    clearInterval(edgePanInterval);
+                    edgePanInterval = null;
+                }
+                edgePanTicks = 0;
+            }
+
+            function startEdgePan(dir) {
+                if (edgePanInterval || IS_ARCHIVE_PAGE) return;
+                edgePanTicks = 0;
+                edgePanInterval = setInterval(() => {
+                    edgePanTicks++;
+                    const stepDays = Math.min(14, 3 + Math.floor(edgePanTicks / 3));
+                    let fromMs = isoToUtcMs(dateFromEl ? dateFromEl.value : '');
+                    let toMs = isoToUtcMs(dateToEl ? dateToEl.value : '');
+                    if (dir === 'left') {
+                        if (sliderMinMs <= hardMinMs) { stopEdgePan(); return; }
+                        const shift = Math.min(stepDays * DAY_MS, sliderMinMs - hardMinMs);
+                        sliderMinMs -= shift;
+                        sliderMaxMs = sliderMinMs + WINDOW_DAYS * DAY_MS;
+                        fromMs = sliderMinMs;
+                        if (toMs !== null && (toMs - fromMs) > MAX_SPAN_DAYS * DAY_MS) {
+                            toMs = fromMs + MAX_SPAN_DAYS * DAY_MS;
                         }
-                        icon.innerHTML = isHidden ? '&#9650;' : '&#9660;';
-                        countSpan.style.display = isHidden ? 'none' : 'block';
-                        updateMinimizedCounts();
+                        updateSliderChrome();
+                        setDateInputs(fromMs, toMs);
+                        syncSliderFromInputs();
+                        scheduleRangeUpdate(180);
+                    } else if (dir === 'right') {
+                        if (sliderMaxMs >= hardMaxMs) { stopEdgePan(); return; }
+                        const shift = Math.min(stepDays * DAY_MS, hardMaxMs - sliderMaxMs);
+                        sliderMaxMs += shift;
+                        sliderMinMs = Math.max(hardMinMs, sliderMaxMs - WINDOW_DAYS * DAY_MS);
+                        toMs = sliderMaxMs;
+                        if (fromMs !== null && (toMs - fromMs) > MAX_SPAN_DAYS * DAY_MS) {
+                            fromMs = toMs - MAX_SPAN_DAYS * DAY_MS;
+                        }
+                        updateSliderChrome();
+                        setDateInputs(fromMs, toMs);
+                        syncSliderFromInputs();
+                        scheduleRangeUpdate(180);
+                    }
+                }, 85);
+            }
+
+            function onSliderInput(moved) {
+                if (!sliderFrom || !sliderTo || sliderMinMs === null) return;
+                let a = parseInt(sliderFrom.value, 10);
+                let b = parseInt(sliderTo.value, 10);
+                if (a > b) {
+                    if (moved === 'from') b = a;
+                    else a = b;
+                }
+                if (!IS_ARCHIVE_PAGE && (b - a) > MAX_SPAN_DAYS) {
+                    if (moved === 'from') b = a + MAX_SPAN_DAYS;
+                    else a = b - MAX_SPAN_DAYS;
+                }
+                sliderFrom.value = String(a);
+                sliderTo.value = String(b);
+                const fromMs = sliderMinMs + a * DAY_MS;
+                const toMs = sliderMinMs + b * DAY_MS;
+                setDateInputs(fromMs, toMs);
+                updateSliderFill();
+                updatePanButtons();
+
+                if (moved === 'from' && a <= 0 && activeThumb === 'from' && sliderMinMs > hardMinMs) {
+                    startEdgePan('left');
+                } else if (moved === 'to' && b >= sliderMaxDays && activeThumb === 'to' && sliderMaxMs < hardMaxMs) {
+                    startEdgePan('right');
+                } else {
+                    stopEdgePan();
+                }
+                scheduleRangeUpdate(140);
+            }
+
+            if (sliderFrom) {
+                sliderFrom.addEventListener('pointerdown', () => { activeThumb = 'from'; });
+                sliderFrom.addEventListener('input', () => onSliderInput('from'));
+                sliderFrom.addEventListener('change', () => { stopEdgePan(); clearTimeout(sliderTimer); onDateRangeChanged(); });
+            }
+            if (sliderTo) {
+                sliderTo.addEventListener('pointerdown', () => { activeThumb = 'to'; });
+                sliderTo.addEventListener('input', () => onSliderInput('to'));
+                sliderTo.addEventListener('change', () => { stopEdgePan(); clearTimeout(sliderTimer); onDateRangeChanged(); });
+            }
+
+            // --- Click-and-drag the fill between the endpoints to shift the whole interval ---
+            if (sliderFill && sliderFrom && sliderTo && sliderMinMs !== null) {
+                let isDraggingRange = false;
+                let dragStartX = 0;
+                let dragStartA = 0;
+                let dragStartB = 0;
+
+                function shiftRangeByDays(deltaDays) {
+                    if (sliderMinMs === null) return;
+                    const span = dragStartB - dragStartA;
+                    let newA = dragStartA + deltaDays;
+                    if (newA < 0 && sliderMinMs > hardMinMs) {
+                        const shiftMs = Math.min(-newA * DAY_MS, sliderMinMs - hardMinMs);
+                        sliderMinMs -= shiftMs;
+                        sliderMaxMs -= shiftMs;
+                        const shiftDays = shiftMs / DAY_MS;
+                        dragStartA += shiftDays;
+                        dragStartB += shiftDays;
+                        newA = dragStartA + deltaDays;
+                        updateSliderChrome();
+                    } else if (newA > sliderMaxDays - span && sliderMaxMs < hardMaxMs) {
+                        const overDays = newA - (sliderMaxDays - span);
+                        const shiftMs = Math.min(overDays * DAY_MS, hardMaxMs - sliderMaxMs);
+                        sliderMinMs += shiftMs;
+                        sliderMaxMs += shiftMs;
+                        const shiftDays = shiftMs / DAY_MS;
+                        dragStartA -= shiftDays;
+                        dragStartB -= shiftDays;
+                        newA = dragStartA + deltaDays;
+                        updateSliderChrome();
+                    }
+                    newA = Math.max(0, Math.min(sliderMaxDays - span, Math.round(newA)));
+                    const newB = newA + span;
+                    sliderFrom.value = String(newA);
+                    sliderTo.value = String(newB);
+                    const fromMs = sliderMinMs + newA * DAY_MS;
+                    const toMs = sliderMinMs + newB * DAY_MS;
+                    setDateInputs(fromMs, toMs);
+                    updateSliderFill();
+                    updatePanButtons();
+                }
+
+                sliderFill.addEventListener('pointerdown', function(e) {
+                    e.preventDefault();
+                    isDraggingRange = true;
+                    activeThumb = 'range';
+                    dragStartX = e.clientX;
+                    dragStartA = parseInt(sliderFrom.value, 10);
+                    dragStartB = parseInt(sliderTo.value, 10);
+                    sliderFill.classList.add('dragging');
+                    sliderFill.setPointerCapture(e.pointerId);
+                });
+
+                sliderFill.addEventListener('pointermove', function(e) {
+                    if (!isDraggingRange || sliderMinMs === null) return;
+                    const trackWidth = this.parentElement ? this.parentElement.clientWidth : 1;
+                    if (trackWidth <= 0) return;
+                    const dx = e.clientX - dragStartX;
+                    const deltaDays = Math.round((dx / trackWidth) * sliderMaxDays);
+                    if (deltaDays !== 0) {
+                        shiftRangeByDays(deltaDays);
+                        scheduleRangeUpdate(140);
+                    }
+                });
+
+                function endRangeDrag(e) {
+                    if (!isDraggingRange) return;
+                    isDraggingRange = false;
+                    activeThumb = null;
+                    sliderFill.classList.remove('dragging');
+                    try { sliderFill.releasePointerCapture(e.pointerId); } catch (_) {}
+                    clearTimeout(sliderTimer);
+                    onDateRangeChanged();
+                }
+                sliderFill.addEventListener('pointerup', endRangeDrag);
+                sliderFill.addEventListener('pointercancel', endRangeDrag);
+            }
+
+            window.addEventListener('pointerup', () => { activeThumb = null; stopEdgePan(); });
+            window.addEventListener('pointercancel', () => { activeThumb = null; stopEdgePan(); });
+
+            function nudgeEdge(which, deltaDays) {
+                let fromMs = isoToUtcMs(dateFromEl ? dateFromEl.value : '');
+                let toMs = isoToUtcMs(dateToEl ? dateToEl.value : '');
+                if (fromMs === null) fromMs = sliderMinMs;
+                if (toMs === null) toMs = sliderMaxMs;
+                if (which === 'from') {
+                    applyDates(fromMs + deltaDays * DAY_MS, toMs, 'from', 0);
+                } else {
+                    applyDates(fromMs, toMs + deltaDays * DAY_MS, 'to', 0);
+                }
+            }
+            if (panLeft30Btn) panLeft30Btn.addEventListener('click', () => nudgeEdge('from', -30));
+            if (panLeft1Btn) panLeft1Btn.addEventListener('click', () => nudgeEdge('from', -1));
+            if (panRight1Btn) panRight1Btn.addEventListener('click', () => nudgeEdge('to', 1));
+            if (panRight30Btn) panRight30Btn.addEventListener('click', () => nudgeEdge('to', 30));
+
+            const downloadJsonTarBtn = document.getElementById('downloadJsonTar');
+            if (downloadJsonTarBtn) downloadJsonTarBtn.addEventListener('click', () => {
+                const f = dateFromEl ? dateFromEl.value.trim() : '';
+                const t = dateToEl ? dateToEl.value.trim() : '';
+                if (!/^\d{4}-\d{2}-\d{2}$/.test(f) || !/^\d{4}-\d{2}-\d{2}$/.test(t)) return;
+                window.location.href = 'json-tar.php?from=' + encodeURIComponent(f) + '&to=' + encodeURIComponent(t);
+            });
+
+            if (dateFromEl) dateFromEl.addEventListener('change', () => {
+                applyDates(isoToUtcMs(dateFromEl.value), isoToUtcMs(dateToEl ? dateToEl.value : ''), 'from', 0);
+            });
+            if (dateToEl) dateToEl.addEventListener('change', () => {
+                applyDates(isoToUtcMs(dateFromEl ? dateFromEl.value : ''), isoToUtcMs(dateToEl.value), 'to', 0);
+            });
+            if (dateFromPicker) dateFromPicker.addEventListener('change', () => {
+                applyDates(isoToUtcMs(dateFromPicker.value), isoToUtcMs(dateToEl ? dateToEl.value : ''), 'from', 0);
+            });
+            if (dateToPicker) dateToPicker.addEventListener('change', () => {
+                applyDates(isoToUtcMs(dateFromEl ? dateFromEl.value : ''), isoToUtcMs(dateToPicker.value), 'to', 0);
+            });
+            document.querySelectorAll('.date-pick-btn').forEach(btn => {
+                btn.addEventListener('click', function() {
+                    const targetId = this.getAttribute('data-target');
+                    const picker = document.getElementById(targetId + 'Picker');
+                    if (!picker) return;
+                    if (dateFromPicker && dateFromEl && parseIsoDate(dateFromEl.value)) dateFromPicker.value = dateFromEl.value.trim();
+                    if (dateToPicker && dateToEl && parseIsoDate(dateToEl.value)) dateToPicker.value = dateToEl.value.trim();
+                    if (typeof picker.showPicker === 'function') {
+                        picker.showPicker();
+                    } else {
+                        picker.focus();
+                        picker.click();
                     }
                 });
             });
+            document.querySelectorAll('.date-presets button[data-days]').forEach(btn => {
+                btn.addEventListener('click', function() {
+                    const days = parseInt(this.getAttribute('data-days'), 10);
+                    if (days > 0) {
+                        const endMs = IS_ARCHIVE_PAGE ? hardMaxMs : TODAY_MS;
+                        const startMs = Math.max(hardMinMs, endMs - Math.min(days, MAX_SPAN_DAYS) * DAY_MS);
+                        applyDates(startMs, endMs, 'to', 0);
+                    }
+                });
+            });
+            syncSliderFromInputs();
+            onDateRangeChanged();
 
             document.body.addEventListener('mouseover', function(e) {
                 const container = e.target.closest('.media-swap-container');
@@ -811,7 +1406,11 @@ function generatePageFooter($t) {
 
         // 'pageshow' fires on both initial load and bfcache restore
         window.addEventListener('pageshow', function() {
-            applyStateToVisibleMonths();
+            if (typeof window._nmnRefreshTable === 'function') {
+                window._nmnRefreshTable();
+            } else {
+                applyStateToVisibleMonths();
+            }
         });
 
     })(); // End of IIFE
@@ -946,11 +1545,11 @@ if ($isYearArgProvided) {
             krsort($tableDataA);
             ob_start();
             echo generateArchivePageHeader($targetYear, 'a', $t);
-            echo generateFilterControls($t);
+            echo generateFilterControls($t, true);
             echo "<div class='year-container'>\n";
             echo generateEventTable($tableDataA, $t, true);
             echo "</div>\n";
-            echo generatePageFooter($t);
+            echo generatePageFooter($t, true);
             echo "\n<script src=\"theme.js\"></script>\n</body>\n</html>";
             $outputFile = BASE_PATH . "/{$targetYear}_{$lang_short}_a.html";
             atomic_write($outputFile, ob_get_clean());
@@ -968,11 +1567,11 @@ if ($isYearArgProvided) {
             krsort($tableDataB);
             ob_start();
             echo generateArchivePageHeader($targetYear, 'b', $t);
-            echo generateFilterControls($t);
+            echo generateFilterControls($t, true);
             echo "<div class='year-container'>\n";
             echo generateEventTable($tableDataB, $t, true);
             echo "</div>\n";
-            echo generatePageFooter($t);
+            echo generatePageFooter($t, true);
             echo "\n<script src=\"theme.js\"></script>\n</body>\n</html>";
             $outputFile = BASE_PATH . "/{$targetYear}_{$lang_short}_b.html";
             atomic_write($outputFile, ob_get_clean());
@@ -997,8 +1596,9 @@ if ($isYearArgProvided) {
 
         ob_start();
         if (!empty($tableData)) {
+            $defaultRangeHeader = gmdate('Y-m-d', strtotime('-60 days')) . ' – ' . gmdate('Y-m-d');
             echo generateFilterControls($t);
-            echo "<div class='year-container'>\n\t<div class='year-header'>{$t['last_6_months']}</div>\n";
+            echo "<div class='year-container'>\n\t<div class='year-header'>{$defaultRangeHeader}</div>\n";
             echo generateEventTable($tableData, $t);
             echo "</div>\n";
             echo generatePageFooter($t);

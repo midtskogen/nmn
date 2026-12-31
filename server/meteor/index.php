@@ -283,7 +283,7 @@ $lang_short = substr($lang_code, 0, 2);
         .year-header { text-align: center; font-size: 1.5em; font-weight: bold; padding-bottom: 10px; }
         .months-table { width: 100%; border-collapse: collapse; border: 1px solid #ddd; }
         .month-cell { vertical-align: top; text-align: center; border: 1px solid #ddd; padding: 8px; }
-        .month-header { font-weight: bold; border-bottom: 2px solid #000; margin-bottom: 5px; display: block; cursor: pointer; }
+        .month-header { font-weight: bold; border-bottom: 2px solid #000; margin-bottom: 5px; display: block; }
         .toggle-icon { font-size: 0.8em; margin-left: 5px; }
         .minimized-count { font-size: 0.8em; font-weight: normal; color: #666; display: block; font-style: italic; }
         .event-container { margin-bottom: 5px; padding-bottom: 5px; border-bottom: 1px solid #eee; text-align: center; }
@@ -315,44 +315,6 @@ $lang_short = substr($lang_code, 0, 2);
         .scrollable-table-container { overflow-x: auto; -webkit-overflow-scrolling: touch; }
         .scrollable-table-container img { width: 256px; height: 72px; object-fit: cover; object-position: center; background: #000; }
         .image-checkbox { display: none; }
-        
-        /* === STYLES FOR PINNED ARCHIVE DOCK === */
-        body { padding-bottom: 130px; }
-        .archive-dock {
-            position: fixed;
-            left: 0;
-            right: 0;
-            bottom: 0;
-            z-index: 100;
-            background: #f8f8f8;
-            border-top: 2px solid #bbb;
-            box-shadow: 0 -2px 8px rgba(0, 0, 0, 0.12);
-            padding: 6px 14px 8px;
-            max-height: 22vh;
-            overflow-y: auto;
-            font-size: 0.78em;
-        }
-        .archive-dock h2 {
-            margin: 0 0 4px 0;
-            font-size: 1.05em;
-            text-align: left;
-        }
-        .archive-list {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 2px 14px;
-            list-style-type: none;
-            padding: 0;
-            margin: 0;
-        }
-        .archive-list a {
-            display: inline-block;
-            padding: 1px 0;
-            color: #c01010;
-            text-decoration: underline;
-            white-space: nowrap;
-        }
-        .archive-list a:visited { color: #601010; }
 
         /* === RESPONSIVE HEADER LAYOUT === */
         .page-header { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; margin: 10px 15px; }
@@ -436,34 +398,6 @@ $lang_short = substr($lang_code, 0, 2);
                 } elseif (file_exists($default_static_file_path)) {
                     readfile($default_static_file_path);
                 }
-            ?>
-        </div>
-    </div>
-
-    <div class="archive-dock">
-        <h2><?php echo $t['archive_header']; ?></h2>
-        <div class="archive-list">
-            <?php
-            $currentYear = date('Y');
-            for ($year = $currentYear; $year >= 2015; $year--) {
-                $year_text = sprintf($t['archive_for_year'], $year);
-                
-                // Check for July-December file, linking to the language-specific version
-                $filePathB = "/meteor/{$year}_{$lang_short}_b.html";
-                $serverPathB = $_SERVER['DOCUMENT_ROOT'] . $filePathB;
-                if (file_exists($serverPathB)) {
-                    $link_text = htmlspecialchars($year_text . ' ' . $t['archive_part2']);
-                    echo '<a href="' . $filePathB . '">' . $link_text . '</a>' . "\n";
-                }
-
-                // Check for January-June file, linking to the language-specific version
-                $filePathA = "/meteor/{$year}_{$lang_short}_a.html";
-                $serverPathA = $_SERVER['DOCUMENT_ROOT'] . $filePathA;
-                if (file_exists($serverPathA)) {
-                    $link_text = htmlspecialchars($year_text . ' ' . $t['archive_part1']);
-                    echo '<a href="' . $filePathA . '">' . $link_text . '</a>' . "\n";
-                }
-            }
             ?>
         </div>
     </div>

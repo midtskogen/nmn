@@ -50,9 +50,19 @@ if (!defined('SECRETS_DIR')) {
 if (!defined('LOCK_DIR')) {
     define('LOCK_DIR', DATA_DIR . '/locks');
 }
+if (!defined('API_STATE_DIR')) {
+    // Keep writable API runtime state (logs, rate limits, task queue, worker
+    // PID) outside nmn/api/ so the code directory can be read-only to www-data.
+    $state_dir = getenv('NMN_API_STATE_DIR') ?: '';
+    if ($state_dir === '') {
+        $state_dir = DATA_DIR . '/api_state';
+    }
+    define('API_STATE_DIR', rtrim($state_dir, '/'));
+}
 
 putenv('NMN_DATA_DIR=' . DATA_DIR);
 putenv('NMN_LOCK_DIR=' . LOCK_DIR);
+putenv('NMN_API_STATE_DIR=' . API_STATE_DIR);
 if (is_dir(SECRETS_DIR)) {
     putenv('NMN_CONFIG_FILE=' . SECRETS_DIR . '/config.json');
     putenv('NMN_CREDENTIALS_FILE=' . SECRETS_DIR . '/credentials.json');
@@ -64,6 +74,10 @@ $SATELLITE_SCRIPT = DATA_DIR . '/predict_sat.py';
 $AIRCRAFT_SCRIPT = DATA_DIR . '/predict_flight.py';
 
 if (!is_dir(LOCK_DIR)) { mkdir(LOCK_DIR, 0775, true); }
+if (!is_dir(API_STATE_DIR)) { mkdir(API_STATE_DIR, 0770, true); }
+if (is_dir(API_STATE_DIR) && !file_exists(API_STATE_DIR . '/.htaccess')) {
+    @file_put_contents(API_STATE_DIR . '/.htaccess', "Require all denied\n", LOCK_EX);
+}
 
 // --- Config & keys ---
 $_API_CONFIG = null;

@@ -21,8 +21,9 @@ function ensure_queue_worker_running() {
     // The worker rotates queue_worker.log itself (RotatingFileHandler);
     // this append redirect only catches output emitted before logging
     // initialises (e.g. an import crash).
+    $log_file = (defined('API_STATE_DIR') ? API_STATE_DIR : __DIR__) . '/queue_worker.log';
     $nohup = 'nohup ' . escapeshellarg($python) . ' ' . escapeshellarg($script)
-           . ' >> ' . escapeshellarg(__DIR__ . '/queue_worker.log')
+           . ' >> ' . escapeshellarg($log_file)
            . ' 2>&1 &';
     shell_exec($nohup);
 
